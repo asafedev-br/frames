@@ -247,12 +247,14 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
   /// Contexto de dentro do tema do leitor, para menus e painéis.
   final _dentro = GlobalKey();
 
-  static bool get _android => defaultTargetPlatform == TargetPlatform.android;
+  static bool get _celular =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
   void initState() {
     super.initState();
-    if (_android) {
+    if (_celular) {
       unawaited(
         SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
       );
@@ -290,7 +292,7 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
     _relogioDoAviso?.cancel();
     _relogioDasZonas?.cancel();
     _miniaturas?.fechar();
-    if (_android) {
+    if (_celular) {
       unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     }
     _relogio.dispose();
@@ -315,9 +317,9 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
           Ritmo.values.asNameMap()[guardado.getString(_chaveDoRitmo)] ?? _ritmo;
       _dupla = guardado.getBool(_chaveDupla) ?? false;
       _corDaCapa = guardado.getBool(_chaveDaCor) ?? false;
-      _zonasVistas = !_android || (guardado.getBool(_chaveDasZonas) ?? false);
+      _zonasVistas = !_celular || (guardado.getBool(_chaveDasZonas) ?? false);
       _zonasVistasManga =
-          !_android || (guardado.getBool(_chaveDasZonasManga) ?? false);
+          !_celular || (guardado.getBool(_chaveDasZonasManga) ?? false);
     });
     if (_dupla && _paginas != null) _alternarDupla(true);
     try {

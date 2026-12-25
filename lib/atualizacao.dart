@@ -104,6 +104,8 @@ Future<Novidade?> _consultar() async {
         ? '-instalar.exe'
         : Platform.isAndroid
         ? '.apk'
+        : Platform.isIOS
+        ? '.ipa'
         : '.tar.gz',
   );
 }

@@ -1,0 +1,31 @@
+name: iOS
+
+# Gera um IPA sem assinatura; quem assina é o SideStore, no iPhone.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.4
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
+      - run: |
+          mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry frames-ios.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-ios
+          path: frames-ios.ipa

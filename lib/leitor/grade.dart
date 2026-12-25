@@ -180,7 +180,8 @@ class _GradeState extends State<_Grade> {
                   child: Padding(
                     padding: const EdgeInsets.all(32),
                     child: Text(
-                      defaultTargetPlatform == TargetPlatform.android
+                      defaultTargetPlatform == TargetPlatform.android ||
+                              defaultTargetPlatform == TargetPlatform.iOS
                           ? tr(
                               'Nenhuma página marcada. Use o marcador no topo.',
                             )

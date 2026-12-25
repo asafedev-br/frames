@@ -142,7 +142,9 @@ class _RodapeState extends State<Rodape> with SingleTickerProviderStateMixin {
     final sob = _fita.value.round().clamp(0, _ultima);
     if (sob == _sob) return;
     setState(() => _sob = sob);
-    if (_emUso && defaultTargetPlatform == TargetPlatform.android) {
+    if (_emUso &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS)) {
       unawaited(HapticFeedback.selectionClick());
     }
   }

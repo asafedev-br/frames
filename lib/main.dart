@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'acervo/acervo.dart';
 import 'aparencia.dart';
 import 'arquivos/android.dart';
+import 'arquivos/ios.dart';
 import 'atualizacao.dart';
 import 'biblioteca/inicio.dart';
 import 'estilos/textos.dart';
@@ -17,6 +18,7 @@ import 'tema.dart';
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isAndroid) instalarSeletorAndroid();
+  if (Platform.isIOS) await prepararIOS();
   // As capas são decodificadas no tamanho exibido e as páginas do leitor
   // saem daqui assim que viram cópia própria: não precisa de mais.
   PaintingBinding.instance.imageCache.maximumSizeBytes = 144 << 20;
