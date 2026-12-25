@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../acervo/acervo.dart';
 import '../../apoio.dart';
+import '../../atualizacao.dart';
 import '../../aparencia.dart';
 import '../../aparencia/painel.dart' show EsbocoDoTema;
 import '../../biblioteca/capa.dart';

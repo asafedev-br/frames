@@ -190,6 +190,10 @@ class _AjustesPixel extends StatelessWidget {
             child: Text(tr('Voltar ao original')),
           ),
           TextButton(
+            onPressed: () => unawaited(procurarAtualizacao(context)),
+            child: Text(tr('Procurar atualização')),
+          ),
+          TextButton(
             onPressed: () => unawaited(apoiar()),
             child: Text(Textos.apoiar),
           ),

@@ -20,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../acervo/acervo.dart';
 import '../../apoio.dart';
+import '../../atualizacao.dart';
 import '../../aparencia.dart';
 import '../../aparencia/painel.dart' show EsbocoDoTema;
 import '../../biblioteca/icones_novos.dart';

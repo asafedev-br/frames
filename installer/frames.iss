@@ -53,3 +53,11 @@ Root: HKA; Subkey: "Software\Classes\.cbt\OpenWithProgids"; ValueType: string; V
 
 [Run]
 Filename: "{app}\frames.exe"; Description: "{cm:LaunchProgram,Frames}"; Flags: nowait postinstall skipifsilent
+; Atualização pedida dentro do app: reabre no fim.
+Filename: "{app}\frames.exe"; Flags: nowait; Check: Reabrir
+
+[Code]
+function Reabrir: Boolean;
+begin
+  Result := ExpandConstant('{param:REINICIAR|0}') = '1';
+end;

@@ -4,6 +4,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../apoio.dart';
+import '../atualizacao.dart';
 import '../aparencia.dart';
 import '../biblioteca/icones.dart';
 import '../estilos/quadrinhos/cores_quadrinhos.dart';
@@ -454,6 +455,10 @@ class _PainelAparenciaState extends State<PainelAparencia> {
         child: Text(tr('Voltar ao original')),
       ),
       const SizedBox(height: 8),
+      TextButton(
+        onPressed: () => unawaited(procurarAtualizacao(context)),
+        child: Text(tr('Procurar atualização')),
+      ),
       TextButton(
         onPressed: () => unawaited(apoiar()),
         child: Text(tr('Apoiar o Frames')),

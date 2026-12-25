@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'acervo/acervo.dart';
 import 'aparencia.dart';
 import 'arquivos/android.dart';
+import 'atualizacao.dart';
 import 'biblioteca/inicio.dart';
 import 'estilos/textos.dart';
 import 'leitor/leitor.dart';
@@ -55,6 +56,10 @@ class _NexusReaderState extends State<NexusReader> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     usarIdioma(_aparencia.texto('idioma'));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final contexto = _navegador.currentState?.overlay?.context;
+      if (contexto != null) unawaited(atualizarNaAbertura(contexto));
+    });
     if (!Platform.isAndroid) return;
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => unawaited(ouvirArquivosDoSistema(_abrirDoSistema)),

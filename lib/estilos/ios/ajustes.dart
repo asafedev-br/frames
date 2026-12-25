@@ -239,6 +239,11 @@ class _AjustesIos extends StatelessWidget {
             aoTocar: a.restaurar,
           ),
           _Linha(
+            titulo: tr('Procurar atualização'),
+            cor: cores.primary,
+            aoTocar: () => unawaited(procurarAtualizacao(context)),
+          ),
+          _Linha(
             titulo: Textos.apoiar,
             cor: cores.primary,
             aoTocar: () => unawaited(apoiar()),
