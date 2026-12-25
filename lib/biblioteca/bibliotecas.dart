@@ -59,7 +59,7 @@ extension _Bibliotecas on _InicioState {
                           .copyWith(color: cores.onSurfaceVariant),
                     ),
                   ),
-                  if (b != null && ativo)
+                  if (b != null)
                     Builder(
                       builder: (botao) => IconButton(
                         tooltip: tr('Opções de {0}', [b.nome]),
