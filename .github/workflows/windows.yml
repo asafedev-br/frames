@@ -1,0 +1,29 @@
+name: Windows
+
+# Compila o instalador a partir do código, sem passar pelo PC de ninguém.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  instalador:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.4
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build windows --release
+      - run: choco install innosetup -y --no-progress
+      - run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\frames.iss'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-instalar
+          path: build/instalador/frames-instalar.exe

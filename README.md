@@ -1,11 +1,58 @@
 # Frames
 
-Leitor gratuito e de código aberto de quadrinhos, mangás e webtoons para Android, Windows e Linux. Sem anúncios, sem cadastro; os arquivos ficam no seu aparelho.
+Leitor gratuito e de código aberto de quadrinhos, mangás e webtoons para **Android, Windows e Linux**. Sem anúncios e sem cadastro; os arquivos ficam no seu aparelho.
 
-- Formatos: CBZ, CBR, CB7, CBT, PDF e EPUB.
-- Modos de leitura: ocidental, mangá e rolagem contínua (webtoon).
-- Quatro temas de layout: Frames, iOS, Pixel Style e Quadrinhos.
+**[Baixar a versão mais recente](https://github.com/asafedev-br/frames/releases/latest)** · [Apoiar no Ko-fi](https://ko-fi.com/asafedevbr) · [Relatar um problema](https://github.com/asafedev-br/frames/issues)
+
+![Passeio pelo Frames](docs/frames-tour.gif)
+
+[Ver o vídeo em MP4](docs/frames-tour.mp4)
+
+## O que ele faz
+
+- Abre CBZ, CBR, CB7, CBT, PDF, EPUB e pastas de imagens.
+- Modos de leitura: ocidental, mangá (da direita para a esquerda) e rolagem contínua para webtoon.
+- Organiza por bibliotecas e séries, e lembra em que página você parou. Só lê as pastas: nada é copiado, movido ou apagado.
+- Quatro temas que mudam o layout, não só as cores: Frames, iOS, Pixel Style e Quadrinhos.
+- Claro, escuro, preto e cor de destaque à escolha.
 - Português, inglês e espanhol.
+
+## Telas
+
+| Continuar lendo | Modo escuro |
+|---|---|
+| ![Início](docs/inicio-frames.jpg) | ![Modo escuro](docs/inicio-escuro.jpg) |
+| **Tema Quadrinhos** | **Tema Pixel Style** |
+| ![Tema Quadrinhos](docs/biblioteca-quadrinhos.jpg) | ![Tema Pixel Style](docs/biblioteca-pixel.jpg) |
+| **Tema iOS** | **Leitura** |
+| ![Tema iOS](docs/biblioteca-ios.jpg) | ![Leitura](docs/leitor.jpg) |
+
+Em telas estreitas:
+
+<img src="docs/estreito-frames.jpg" width="260" alt="Tela estreita, tema Frames"> <img src="docs/estreito-pixel.jpg" width="260" alt="Tela estreita, tema Pixel Style">
+
+Os quadrinhos das imagens são de demonstração, desenhados para este projeto. As telas foram capturadas na versão Linux.
+
+## Instalar
+
+| Sistema | Arquivo | Como |
+|---|---|---|
+| Android (ARM 64 bits) | `frames-android.apk` | Abra o arquivo e permita a instalação. |
+| Windows | `frames-instalar.exe` | Abra o arquivo. O instalador ainda não é assinado, e o Windows ou o antivírus podem avisar. |
+| Linux (x64) | `frames-linux-x64.tar.gz` | Extraia e rode `./instalar.sh`. Para CBR, CB7 e RAR, instale o `libarchive-tools`. |
+
+## Privacidade
+
+O Frames não coleta nem envia dados seus. A única conexão que ele faz é consultar o GitHub para saber se há versão nova (e baixá-la): no Windows e no Android ele pergunta antes, na primeira abertura; em qualquer sistema você pode procurar pelo botão nas Configurações. O GitHub recebe o que recebe de qualquer acesso, como o endereço IP ([política do GitHub](https://docs.github.com/pt/site-policy/privacy-policies/github-general-privacy-statement)). Os links de apoio abrem no seu navegador só quando você toca neles.
+
+## Code signing policy
+
+Os arquivos publicados **ainda não são assinados**.
+
+- Autor, revisor e aprovador: [asafedev-br](https://github.com/asafedev-br).
+- Contribuições de outras pessoas passam por revisão antes de entrar.
+- O instalador do Windows pode ser compilado a partir do código pelo [GitHub Actions](.github/workflows/windows.yml).
+- Privacidade: a seção acima.
 
 ## Compilar
 
@@ -18,10 +65,6 @@ flutter build windows --release   # ou: linux, apk
 ```
 
 Instalador do Windows (Inno Setup 6): `ISCC.exe installer\frames.iss`.
-
-## Apoio
-
-Se o Frames for útil para você: https://ko-fi.com/asafedevbr
 
 ## Licença
 
