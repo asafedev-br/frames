@@ -11,3 +11,6 @@ cp "$destino/data/flutter_assets/assets/icone/marca.png" "$dados/icons/hicolor/2
 sed "s|@PASTA@/frames|\"$destino/frames\"|" "$destino/frames.desktop" > "$dados/applications/frames.desktop"
 command -v update-desktop-database >/dev/null && update-desktop-database "$dados/applications" || true
 echo "Frames instalado. Procure por Frames no menu."
+
+# CBR, CB7 e RAR são abertos pelo bsdtar, que muitas distribuições não trazem.
+command -v bsdtar >/dev/null || echo "Para abrir CBR, CB7 e RAR, instale o pacote libarchive-tools (ou libarchive)."
