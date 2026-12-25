@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Frames
+GenericName=Leitor de quadrinhos
+Comment=Leia quadrinhos, mangás e webtoons
+Exec=@PASTA@/frames %f
+Icon=frames
+Terminal=false
+Categories=Graphics;Viewer;
+MimeType=application/vnd.comicbook+zip;application/vnd.comicbook-rar;application/x-cb7;application/x-cbt;
+StartupWMClass=io.github.asafedev_br.nexusreader
