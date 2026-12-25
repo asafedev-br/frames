@@ -36,7 +36,10 @@ class _PaginaIos extends StatelessWidget {
               largeTitle: Text(titulo, maxLines: 1),
               transitionBetweenRoutes: false,
               border: null,
-              backgroundColor: cores.surface.withValues(alpha: .82),
+              // Opaca, a barra não desfoca o que passa por baixo.
+              backgroundColor: _noToque(context)
+                  ? cores.surface
+                  : cores.surface.withValues(alpha: .82),
               trailing: acoes.isEmpty
                   ? null
                   : Material(

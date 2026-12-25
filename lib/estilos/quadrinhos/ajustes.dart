@@ -299,36 +299,7 @@ class _Ajustes extends StatelessWidget {
           ),
         ),
       ]);
-      final rever = quadro(tr('Rever as animações'), [
-        Wrap(
-          spacing: 10,
-          runSpacing: 6,
-          children: [
-            _Balao(
-              tr('BUM!'),
-              () => _onomatopeia(
-                Overlay.of(context, rootOverlay: true),
-                tr('BUM!'),
-                parado: _parado(context),
-              ),
-              rabicho: _Rabicho.nenhum,
-              cor: Gibi.creme,
-            ),
-            if (c.obras.isNotEmpty)
-              _Balao(
-                tr('FIM!'),
-                () => _fimDeEdicao(
-                  Overlay.of(context, rootOverlay: true),
-                  c,
-                  c.destaque,
-                  parado: _parado(context),
-                ),
-                rabicho: _Rabicho.nenhum,
-                cor: Gibi.creme,
-              ),
-          ],
-        ),
-        const SizedBox(height: 6),
+      final rever = quadro(tr('Mais opções'), [
         Wrap(
           spacing: 8,
           children: [

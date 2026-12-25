@@ -149,26 +149,41 @@ class _Vidro extends StatelessWidget {
             ),
           ],
         ),
-        child: ClipRRect(
-          borderRadius: forma,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: cores.surfaceContainer.withValues(alpha: .72),
-                borderRadius: forma,
-                border: Border.all(
-                  color: cores.onSurface.withValues(alpha: .08),
-                ),
+        child: _comDesfoque(
+          context,
+          forma,
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: cores.surfaceContainer.withValues(
+                alpha: _noToque(context) ? .97 : .72,
               ),
-              child: child,
+              borderRadius: forma,
+              border: Border.all(color: cores.onSurface.withValues(alpha: .08)),
             ),
+            child: child,
           ),
         ),
       ),
     );
   }
+
+  Widget _comDesfoque(BuildContext context, BorderRadius forma, Widget filho) =>
+      _noToque(context)
+      ? filho
+      : ClipRRect(
+          borderRadius: forma,
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: filho,
+          ),
+        );
 }
+
+/// No telefone e no tablet o desfoque derruba os quadros.
+bool _noToque(BuildContext context) => switch (Theme.of(context).platform) {
+  TargetPlatform.android || TargetPlatform.iOS => true,
+  _ => false,
+};
 
 /// Três abas numa cápsula e a busca num círculo à parte.
 class _BarraDeAbas extends StatelessWidget {
