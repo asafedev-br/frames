@@ -1,11 +1,37 @@
 /// Série e número deduzidos do nome do arquivo.
 class Nome {
-  const Nome(this.serie, this.numero);
+  const Nome(this.serie, this.numero, [this.proprio]);
 
   final String serie;
   final num? numero; // 1.1 existe: são as edições "ponto um"
 
-  String get titulo => numero == null ? serie : '$serie $numero';
+  /// Nome do arquivo sem número, quando a série veio da pasta: sem ele as
+  /// edições ficariam todas com o mesmo título.
+  final String? proprio;
+
+  String get titulo => numero == null ? proprio ?? serie : '$serie $numero';
+
+  /// Uma pasta é uma série. Vale quando os nomes dos arquivos discordam; na
+  /// pasta escolhida como biblioteca, só quando quase cada arquivo viraria uma
+  /// série, a maioria começa pela mesma palavra e não há subpastas (senão são
+  /// quadrinhos diferentes guardados juntos).
+  static List<Nome> juntar(
+    List<Nome> nomes,
+    String pasta, {
+    required bool raiz,
+    required bool temSubpastas,
+  }) {
+    final series = {for (final n in nomes) n.serie.toLowerCase()}.length;
+    if (series < 2) return nomes;
+    if (raiz &&
+        (temSubpastas || series * 2 <= nomes.length || !_parentes(nomes))) {
+      return nomes;
+    }
+    return [
+      for (final n in nomes)
+        Nome(pasta, n.numero, n.numero == null ? n.titulo : null),
+    ];
+  }
 
   static final _idioma = RegExp(
     r'(?<=[\)\]])\s*[-_]?\s*(PT[-_ ]?BR|PTBR)\s*$',
@@ -94,6 +120,18 @@ class Nome {
     var serie = achado[1]!.replaceAll(RegExp(r'[\s_\-#]+$'), '').trim();
     if (serie.isEmpty) serie = pasta.isEmpty ? limpo : pasta;
     return Nome(serie, _valor(achado[2]!));
+  }
+
+  static final _palavra = RegExp(r'^\p{L}+', unicode: true);
+
+  static bool _parentes(List<Nome> nomes) {
+    if (nomes.length < 3) return false;
+    final vezes = <String, int>{};
+    for (final n in nomes) {
+      final palavra = _palavra.firstMatch(n.serie.toLowerCase())?[0];
+      if (palavra != null) vezes[palavra] = (vezes[palavra] ?? 0) + 1;
+    }
+    return vezes.values.any((v) => v * 2 > nomes.length);
   }
 
   static num _valor(String texto) {

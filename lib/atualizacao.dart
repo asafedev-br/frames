@@ -19,7 +19,7 @@ import 'apoio.dart';
 import 'estilos/textos.dart';
 
 /// A mesma do pubspec (um teste confere).
-const versao = '1.0.0';
+const versao = '1.1.0';
 
 const _ultima =
     'https://api.github.com/repos/asafedev-br/frames/releases/latest';

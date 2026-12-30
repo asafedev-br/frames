@@ -63,6 +63,63 @@ class Cores {
     error: Color(0xFFFF8077),
   );
 
+  /// Mangá impresso: papel branco, nanquim e o vermelho do carimbo.
+  static const nanquimClaro = ColorScheme.light(
+    surface: Color(0xFFFFFFFF),
+    surfaceContainer: Color(0xFFF1F1F1),
+    onSurface: Color(0xFF0B0B0B),
+    onSurfaceVariant: Color(0xFF474747),
+    primary: Color(0xFFBE1E17),
+    onPrimary: Color(0xFFFFFFFF),
+    primaryContainer: Color(0xFFF7DEDC),
+    secondary: Color(0xFFBE1E17),
+    onSecondary: Color(0xFFFFFFFF),
+    secondaryContainer: Color(0xFFF7DEDC),
+    onSecondaryContainer: Color(0xFF0B0B0B),
+    onPrimaryContainer: Color(0xFF0B0B0B),
+    outline: Color(0xFF0B0B0B),
+    outlineVariant: Color(0xFFD6D6D6),
+    error: Color(0xFF8E1C1C),
+  );
+
+  /// O negativo da página.
+  static const nanquimEscuro = ColorScheme.dark(
+    surface: Color(0xFF101010),
+    surfaceContainer: Color(0xFF1A1A1A),
+    onSurface: Color(0xFFF4F4F4),
+    onSurfaceVariant: Color(0xFFB4B4B4),
+    primary: Color(0xFFFF6A5C),
+    onPrimary: Color(0xFF101010),
+    primaryContainer: Color(0xFF3A1B18),
+    secondary: Color(0xFFFF6A5C),
+    onSecondary: Color(0xFF101010),
+    secondaryContainer: Color(0xFF3A1B18),
+    onSecondaryContainer: Color(0xFFF4F4F4),
+    onPrimaryContainer: Color(0xFFF4F4F4),
+    outline: Color(0xFF8A8A8A),
+    outlineVariant: Color(0xFF333333),
+    error: Color(0xFFFF9B90),
+  );
+
+  /// O negativo em preto de verdade.
+  static const nanquimPreto = ColorScheme.dark(
+    surface: Color(0xFF000000),
+    surfaceContainer: Color(0xFF0D0D0D),
+    onSurface: Color(0xFFEDEDED),
+    onSurfaceVariant: Color(0xFFA8A8A8),
+    primary: Color(0xFFFF6A5C),
+    onPrimary: Color(0xFF101010),
+    primaryContainer: Color(0xFF2C1210),
+    secondary: Color(0xFFFF6A5C),
+    onSecondary: Color(0xFF101010),
+    secondaryContainer: Color(0xFF2C1210),
+    onSecondaryContainer: Color(0xFFEDEDED),
+    onPrimaryContainer: Color(0xFFEDEDED),
+    outline: Color(0xFF7C7C7C),
+    outlineVariant: Color(0xFF282828),
+    error: Color(0xFFFF9B90),
+  );
+
   /// Papel branco, barras no amarelo das legendas e traço de nanquim.
   static const gibi = ColorScheme.light(
     surface: Color(0xFFFBFCFD),
@@ -221,7 +278,7 @@ class Estilo extends ThemeExtension<Estilo> {
   final ColorScheme leitor;
   final Color fundoDoLeitor;
 
-  /// frames, ios, pixel ou quadrinhos.
+  /// frames, ios, pixel, quadrinhos ou nanquim.
   final String jeito;
   bool get gibi => jeito == 'quadrinhos';
 
@@ -275,8 +332,9 @@ ThemeData tema(ColorScheme cores, {Estilo estilo = const Estilo()}) {
   final tinta = estilo.gibi && cores.brightness == Brightness.light
       ? BorderSide(color: cores.outline, width: 2)
       : null;
+  final reto = estilo.jeito == 'nanquim';
   RoundedRectangleBorder forma(double raio) => RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(raio),
+    borderRadius: BorderRadius.circular(reto ? 0 : raio),
     side: tinta ?? BorderSide.none,
   );
   final redondo = estilo.jeito == 'ios' || estilo.jeito == 'pixel';
@@ -334,8 +392,10 @@ ThemeData tema(ColorScheme cores, {Estilo estilo = const Estilo()}) {
       color: cores.surfaceContainer,
       elevation: 2,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Raio.menu),
-        side: tinta ?? BorderSide(color: cores.outlineVariant),
+        borderRadius: BorderRadius.circular(reto ? 0 : Raio.menu),
+        side:
+            tinta ??
+            BorderSide(color: reto ? cores.outline : cores.outlineVariant),
       ),
       textStyle: letra(14, 550).copyWith(color: cores.onSurface),
       labelTextStyle: WidgetStateProperty.resolveWith(

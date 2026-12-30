@@ -1,0 +1,33 @@
+name: Linux
+
+# Compila o pacote do Linux a partir do código.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  pacote:
+    # A versão mais antiga disponível: o pacote roda em mais distribuições.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.4
+      - run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - run: flutter pub get
+      - run: flutter build linux --release
+      - run: |
+          cp -R build/linux/x64/release/bundle frames
+          cp linux/frames.desktop linux/instalar.sh frames/
+          chmod +x frames/frames frames/instalar.sh
+          tar -czf frames-linux-x64.tar.gz frames
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-linux-x64
+          path: frames-linux-x64.tar.gz

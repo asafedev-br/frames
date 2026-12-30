@@ -5,7 +5,7 @@
 [Setup]
 AppId={{7E0B6F52-9C1D-4B7A-9E55-3F2A8C41D6B0}
 AppName=Frames
-AppVersion=1.0.0
+AppVersion=1.1.0
 DefaultDirName={localappdata}\Programs\Frames
 DisableProgramGroupPage=yes
 DisableDirPage=yes
@@ -50,6 +50,20 @@ Root: HKA; Subkey: "Software\Classes\.cbz\OpenWithProgids"; ValueType: string; V
 Root: HKA; Subkey: "Software\Classes\.cbr\OpenWithProgids"; ValueType: string; ValueName: "Frames.Quadrinho"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\.cb7\OpenWithProgids"; ValueType: string; ValueName: "Frames.Quadrinho"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\.cbt\OpenWithProgids"; ValueType: string; ValueName: "Frames.Quadrinho"; ValueData: ""; Flags: uninsdeletevalue
+
+; Miniatura: o Explorer mostra a capa no lugar do ícone do Frames.
+Root: HKA; Subkey: "Software\Classes\CLSID\{{6C1F6E0A-3B8D-4E57-A2C4-9D0F5B7E21A8}"; ValueType: string; ValueData: "Capa do Frames"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\CLSID\{{6C1F6E0A-3B8D-4E57-A2C4-9D0F5B7E21A8}\InprocServer32"; ValueType: string; ValueData: "{app}\frames_miniatura.dll"
+Root: HKA; Subkey: "Software\Classes\CLSID\{{6C1F6E0A-3B8D-4E57-A2C4-9D0F5B7E21A8}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Apartment"
+Root: HKA; Subkey: "Software\Classes\.cbz\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueData: "{{6C1F6E0A-3B8D-4E57-A2C4-9D0F5B7E21A8}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\.cbr\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueData: "{{6C1F6E0A-3B8D-4E57-A2C4-9D0F5B7E21A8}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\.cb7\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueData: "{{6C1F6E0A-3B8D-4E57-A2C4-9D0F5B7E21A8}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\.cbt\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueData: "{{6C1F6E0A-3B8D-4E57-A2C4-9D0F5B7E21A8}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Frames.Quadrinho\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueData: "{{6C1F6E0A-3B8D-4E57-A2C4-9D0F5B7E21A8}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Applications\frames.exe\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueData: "{{6C1F6E0A-3B8D-4E57-A2C4-9D0F5B7E21A8}"; Flags: uninsdeletekey
+; Sem o selo do Frames por cima da capa.
+Root: HKA; Subkey: "Software\Classes\Frames.Quadrinho"; ValueType: string; ValueName: "TypeOverlay"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\frames.exe"; ValueType: string; ValueName: "TypeOverlay"; ValueData: ""
 
 [Run]
 Filename: "{app}\frames.exe"; Description: "{cm:LaunchProgram,Frames}"; Flags: nowait postinstall skipifsilent

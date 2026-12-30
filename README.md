@@ -12,8 +12,9 @@ Leitor gratuito e de código aberto de quadrinhos, mangás e webtoons para **And
 
 - Abre CBZ, CBR, CB7, CBT, PDF, EPUB e pastas de imagens.
 - Modos de leitura: ocidental, mangá (da direita para a esquerda) e rolagem contínua para webtoon.
-- Organiza por bibliotecas e séries, e lembra em que página você parou. Só lê as pastas: nada é copiado, movido ou apagado.
-- Quatro temas que mudam o layout, não só as cores: Frames, iOS, Pixel Style e Quadrinhos.
+- Organiza por bibliotecas e séries (uma pasta vira uma série quando os nomes dos arquivos não batem), e lembra em que página você parou. Só lê as pastas: nada é copiado, movido ou apagado.
+- Cinco temas: Frames, iOS, Pixel Style e Quadrinhos mudam o layout; Nanquim dá ao Frames cara de mangá.
+- No Windows, o Explorer mostra a capa do quadrinho no lugar do ícone.
 - Claro, escuro, preto e cor de destaque à escolha.
 - Português, inglês e espanhol.
 

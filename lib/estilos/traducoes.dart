@@ -70,6 +70,7 @@ const traducoes = <String, (String, String)>{
   'Escuro': ('Dark', 'Oscuro'),
   'Preto': ('Black', 'Negro'),
   'Quadrinhos': ('Comics', 'Cómics'),
+  'Nanquim': ('Ink', 'Tinta'),
   'Azul': ('Blue', 'Azul'),
   'Turquesa': ('Turquoise', 'Turquesa'),
   'Verde': ('Green', 'Verde'),

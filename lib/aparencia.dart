@@ -31,7 +31,8 @@ enum Jeito {
   frames('Frames'),
   ios('iOS'),
   pixel('Pixel Style'),
-  quadrinhos('Quadrinhos');
+  quadrinhos('Quadrinhos'),
+  nanquim('Nanquim');
 
   const Jeito(this._nome);
   final String _nome;
@@ -325,6 +326,7 @@ class Aparencia extends ChangeNotifier {
     letraDosTitulos = switch (jeito) {
       Jeito.quadrinhos => 'Barlow',
       Jeito.ios || Jeito.pixel => 'Figtree',
+      Jeito.nanquim => 'Barlow',
       Jeito.frames => texto('titulo'),
     };
     notifyListeners();
@@ -389,6 +391,18 @@ class Aparencia extends ChangeNotifier {
         escuro: escuro,
         preto: preto,
         semente: corEscolhida,
+        estilo: estilo,
+      ),
+      // Preto, branco e um vermelho de carimbo; a cor do sistema não entra.
+      Jeito.nanquim => tema(
+        pintar(
+          !escuro
+              ? Cores.nanquimClaro
+              : preto
+              ? Cores.nanquimPreto
+              : Cores.nanquimEscuro,
+          corEscolhida,
+        ),
         estilo: estilo,
       ),
       Jeito.frames => tema(

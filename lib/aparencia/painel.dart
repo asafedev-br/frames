@@ -382,15 +382,17 @@ class _PainelAparenciaState extends State<PainelAparencia> {
           ('nenhum', tr('Linha fina')),
         ]),
       ),
-      ...secao(
-        tr('Letra dos títulos'),
-        tr('Só os títulos mudam. O texto pequeno continua legível.'),
-        escolhas('titulo', [
-          ('Figtree', tr('Redonda')),
-          ('Barlow', tr('Estreita')),
-          ('Comic', tr('De balão')),
-        ]),
-      ),
+      // No Nanquim a letra é a do tema.
+      if (a.jeito != Jeito.nanquim)
+        ...secao(
+          tr('Letra dos títulos'),
+          tr('Só os títulos mudam. O texto pequeno continua legível.'),
+          escolhas('titulo', [
+            ('Figtree', tr('Redonda')),
+            ('Barlow', tr('Estreita')),
+            ('Comic', tr('De balão')),
+          ]),
+        ),
       ...secao(
         tr('Suas fotos'),
         tr('Ficam só neste aparelho.'),
@@ -671,6 +673,29 @@ class EsbocoDoTema extends CustomPainter {
             ..drawRect(q, traco);
         }
         caixa(.26, .11, .22, .11, Gibi.amarelo);
+      // Nanquim: página de mangá, quadros retos de traço preto.
+      case Jeito.nanquim:
+        final traco = Paint()
+          ..color = tinta
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2;
+        caixa(0, 0, .24, 1, cores.surfaceContainer);
+        caixa(.24, 0, .012, 1, tinta);
+        caixa(.05, .1, .14, .14, const Color(0xFFBE1E17));
+        caixa(.05, .34, .14, .05, fraco);
+        caixa(.05, .44, .14, .05, fraco);
+        for (final r in const [
+          Rect.fromLTWH(.3, .08, .4, .52),
+          Rect.fromLTWH(.74, .08, .22, .52),
+          Rect.fromLTWH(.3, .66, .24, .27),
+          Rect.fromLTWH(.58, .66, .38, .27),
+        ]) {
+          canvas.drawRect(
+            Rect.fromLTWH(r.left * w, r.top * h, r.width * w, r.height * h),
+            traco,
+          );
+        }
+        caixa(.74, .08, .22, .52, tinta);
       // iOS: lateral solta e arredondada, título grande, lista agrupada.
       case Jeito.ios:
         caixa(.02, .04, .24, .92, cores.surfaceContainer, 8);

@@ -183,7 +183,11 @@ class Acervo extends ChangeNotifier {
           if (raizes.any(_raiz(o[0] as String).startsWith))
             Obra(
               o[0] as String,
-              Nome(o[1] as String, o[2] as num?),
+              Nome(
+                o[1] as String,
+                o[2] as num?,
+                o.length > 4 ? o[4] as String? : null,
+              ),
               DateTime.fromMillisecondsSinceEpoch(o[3] as int),
             ),
       ];
@@ -208,6 +212,7 @@ class Acervo extends ChangeNotifier {
           o.nome.serie,
           o.nome.numero,
           o.modificado.millisecondsSinceEpoch,
+          o.nome.proprio,
         ],
     ]);
     if (texto == _listaGravada) return;
@@ -507,7 +512,7 @@ class Acervo extends ChangeNotifier {
     unawaited(_guardarLista());
   }
 
-  Stream<Obra> _procurar(Directory pasta) async* {
+  Stream<Obra> _procurar(Directory pasta, {bool raiz = true}) async* {
     final arquivos = <File>[];
     final subpastas = <Directory>[];
     var imagens = 0;
@@ -552,19 +557,24 @@ class Acervo extends ChangeNotifier {
     );
     // Os dados dos arquivos da pasta são pedidos todos de uma vez.
     final dados = await Future.wait([for (final a in arquivos) a.stat()]);
+    final nomes = Nome.juntar(
+      [
+        for (final a in arquivos)
+          Nome.de(
+            p.basenameWithoutExtension(a.path),
+            pasta: acima,
+            ordenada: ordenada,
+          ),
+      ],
+      acima,
+      raiz: raiz,
+      temSubpastas: subpastas.isNotEmpty,
+    );
     for (final (i, a) in arquivos.indexed) {
-      yield Obra(
-        a.path,
-        Nome.de(
-          p.basenameWithoutExtension(a.path),
-          pasta: acima,
-          ordenada: ordenada,
-        ),
-        dados[i].modified,
-      );
+      yield Obra(a.path, nomes[i], dados[i].modified);
     }
     for (final s in subpastas) {
-      yield* _procurar(s);
+      yield* _procurar(s, raiz: false);
     }
   }
 

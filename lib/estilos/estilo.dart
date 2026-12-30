@@ -33,7 +33,8 @@ abstract class EstiloDoApp {
 }
 
 EstiloDoApp estiloDe(Jeito jeito) => switch (jeito) {
-  Jeito.frames => const EstiloFrames(),
+  // Usa as telas do Frames; o que muda é a tinta, a letra e o canto.
+  Jeito.frames || Jeito.nanquim => const EstiloFrames(),
   Jeito.ios => const EstiloIos(),
   Jeito.pixel => const EstiloPixel(),
   Jeito.quadrinhos => const EstiloQuadrinhos(),

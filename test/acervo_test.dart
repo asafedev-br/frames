@@ -73,4 +73,34 @@ void main() {
     expect(outro.progresso(saga.path)!.lida, isTrue);
     expect(outro.lendo, isEmpty);
   });
+
+  test('a pasta é a série quando os nomes dos arquivos discordam', () async {
+    SharedPreferences.setMockInitialValues({});
+    final raiz = Directory.systemTemp.createTempSync('nexus_pasta');
+    addTearDown(() => raiz.deleteSync(recursive: true));
+    for (final arquivo in [
+      'Homem-Aranha/ASM 001 - O Começo.cbz',
+      'Homem-Aranha/ASM 002 - A Volta.cbz',
+      'Homem-Aranha/ASM003.cbz',
+      'Saga 1.cbz',
+      'Watchmen.cbz',
+    ]) {
+      File('${raiz.path}/$arquivo')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync([0]);
+    }
+    final acervo = Acervo();
+    await acervo.adicionarPasta(raiz.path);
+    expect(acervo.series.keys, ['Homem-Aranha', 'Saga', 'Watchmen']);
+    expect(
+      acervo.series['Homem-Aranha']!.map((o) => o.nome.titulo).toSet().length,
+      3,
+    );
+
+    // A própria pasta da série escolhida como biblioteca.
+    final direto = Acervo();
+    SharedPreferences.setMockInitialValues({});
+    await direto.adicionarPasta('${raiz.path}/Homem-Aranha');
+    expect(direto.series.keys, ['Homem-Aranha']);
+  });
 }
