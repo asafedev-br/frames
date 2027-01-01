@@ -717,6 +717,84 @@ class EsbocoDoTema extends CustomPainter {
           caixa(.22 + i * .16, .66, .13, .26, fraco, 9);
         }
         caixa(.76, .72, .18, .2, cores.primary, 9);
+      // Banca: toldo listrado com placas e a prateleira de revistas.
+      case Jeito.banca:
+        const verde = Color(0xFF0F5B4A), claro = Color(0xFFF1F7F4);
+        caixa(0, 0, 1, 1, const Color(0xFFE2ECE8));
+        for (var i = 0; i < 10; i++) {
+          canvas.drawRRect(
+            RRect.fromRectAndCorners(
+              Rect.fromLTWH(i * .1 * w, 0, .1 * w + .5, .24 * h),
+              bottomLeft: Radius.circular(.05 * w),
+              bottomRight: Radius.circular(.05 * w),
+            ),
+            p(i.isEven ? verde : claro),
+          );
+        }
+        caixa(.06, .28, .17, .12, const Color(0xFFFFD23F), 2);
+        caixa(.27, .26, .17, .1, verde, 2);
+        caixa(.48, .26, .17, .1, verde, 2);
+        for (final (i, cor) in const [
+          Color(0xFFB7342B),
+          Color(0xFF2B5FA8),
+          Color(0xFFE0A526),
+          Color(0xFF3B3A52),
+          Color(0xFF2F8A57),
+        ].indexed) {
+          caixa(.06 + i * .18, .5, .15, .32, cor, 2);
+        }
+        caixa(0, .78, 1, .1, verde);
+      // Cinema: a projeção de ponta a ponta e a película embaixo.
+      case Jeito.cinema:
+        canvas.drawRect(
+          Offset.zero & s,
+          Paint()
+            ..shader = const LinearGradient(
+              colors: [Color(0xFF0A0C12), Color(0xFF4A2B3F)],
+            ).createShader(Offset.zero & s),
+        );
+        caixa(.07, .14, .42, .14, const Color(0xFFEEF2FB));
+        caixa(.07, .32, .28, .14, const Color(0xFFEEF2FB));
+        caixa(.07, .52, .16, .07, const Color(0xFFA9C7FF), 1);
+        caixa(.66, .1, .26, .5, const Color(0xFFB7342B));
+        caixa(0, .68, 1, .32, const Color(0xFF030408));
+        for (var i = 0; i < 14; i++) {
+          caixa(.02 + i * .072, .7, .03, .035, const Color(0xFF8A90A0), 1);
+          caixa(.02 + i * .072, .945, .03, .035, const Color(0xFF8A90A0), 1);
+        }
+        for (var i = 0; i < 6; i++) {
+          caixa(.02 + i * .165, .76, .15, .165, const Color(0xFF39415A));
+        }
+      // Prancheta: régua ao lado, folha azulada e arte presa com fita.
+      case Jeito.prancheta:
+        const azul = Color(0xFF0B6C9E), linha = Color(0xFF9CCFE8);
+        caixa(0, 0, 1, 1, const Color(0xFFF8FAFB));
+        caixa(0, 0, .15, 1, const Color(0xFFDCEBF3));
+        for (var i = 0; i < 16; i++) {
+          caixa(.15 - (i % 4 == 0 ? .07 : .035), i / 16, .07, .012, azul);
+        }
+        caixa(.15, .24, .012, .14, const Color(0xFFD4402F));
+        final risco = Paint()
+          ..color = linha
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1;
+        canvas.drawRect(Rect.fromLTWH(.22 * w, .1 * h, .72 * w, .8 * h), risco);
+        for (var i = 0; i < 3; i++) {
+          caixa(.29 + i * .21, .24, .16, .42, linha);
+          caixa(
+            .29 + i * .21,
+            .24,
+            .16,
+            .42 - i * .17,
+            [
+              const Color(0xFFB7342B),
+              const Color(0xFF2B5FA8),
+              const Color(0xFFE0A526),
+            ][i],
+          );
+          caixa(.335 + i * .21, .2, .07, .08, const Color(0xCCEADFA8));
+          caixa(.29 + i * .21, .73, .12, .04, const Color(0xFF22262B));
+        }
     }
   }
 

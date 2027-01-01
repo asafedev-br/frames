@@ -26,6 +26,11 @@ extension _Telas on _InicioState {
           ),
         for (final pasta in acervo.sumidasDe(acervo.atual?.id))
           _sumida(context, pasta),
+        if (_secao == Secao.biblioteca &&
+            _serie == null &&
+            _busca.text.isEmpty &&
+            acervo.colecoes.isNotEmpty)
+          FaixaDeColecoes(acervo, margem: _margem(largo), abrir: organizar),
         Expanded(
           child: switch (_secao) {
             Secao.lendo || Secao.ajustes => _lendo(context, largo),

@@ -18,7 +18,8 @@ enum Filtro {
   todas('Todas'),
   lendo('Lendo'),
   naoLidas('Não lidas'),
-  lidas('Lidas');
+  lidas('Lidas'),
+  favoritas('Favoritas');
 
   const Filtro(this._nome);
   final String _nome;
@@ -139,6 +140,9 @@ abstract class Controle {
   // Funções.
   Future<void> ler(String path);
   Future<void> abrirArquivo();
+
+  /// A tela de organizar, ou uma coleção aberta.
+  void organizar([String? colecao]);
   Future<void> adicionarPasta([String? biblioteca]);
   Future<void> primeiraPasta(Direcao tipo);
   void marcar(List<Obra> obras, bool lida);

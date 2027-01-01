@@ -30,6 +30,17 @@ Map<String, IconData> get _iconesPixel => {
   tr('Editar nome, tipo e pastas'): Icons.edit_outlined,
   tr('Mover para cima'): Icons.arrow_upward_rounded,
   tr('Mover para baixo'): Icons.arrow_downward_rounded,
+  tr('Pôr nas favoritas'): Icons.star_outline_rounded,
+  tr('Tirar das favoritas'): Icons.star_rounded,
+  tr('Pôr todas nas favoritas'): Icons.star_outline_rounded,
+  tr('Tirar todas das favoritas'): Icons.star_rounded,
+  tr('Pôr na tela de início'): Icons.add_to_home_screen_rounded,
+  tr('Ler uma ao acaso'): Icons.casino_outlined,
+  tr('Sua leitura'): Icons.calendar_month_outlined,
+  tr('Organizar'): Icons.library_books_outlined,
+  tr('Pôr numa coleção'): Icons.playlist_add_rounded,
+  tr('Corrigir série e número'): Icons.edit_outlined,
+  tr('Renomear ou juntar'): Icons.edit_outlined,
 };
 
 IconData _iconeDe(Acao a) => a.marcada

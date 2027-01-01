@@ -10,10 +10,13 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../arquivos/android.dart' show reduzirNoAndroid;
 import '../arquivos/container.dart' show compareNatural;
 import '../arquivos/fonte.dart';
 import 'biblioteca.dart';
+import 'diario.dart';
 import 'nome.dart';
+import 'organizacao.dart';
 import '../estilos/textos.dart';
 
 export 'biblioteca.dart';
@@ -79,6 +82,9 @@ class Acervo extends ChangeNotifier {
   static const _chaveBibliotecasRuins = 'bibliotecas_ruim';
   static const _chaveAtual = 'biblioteca_atual';
   static const _chaveProgresso = 'progresso';
+  static const _chaveDiario = 'diario';
+  static const _chaveFavoritas = 'favoritas';
+  static const _chaveOrganizacao = 'organizacao';
   static const _larguraDaCapa = 480;
   // Para capas vistas grandes: nitidez de tela densa.
   static const _larguraDaCapaGrande = 1200;
@@ -111,6 +117,11 @@ class Acervo extends ChangeNotifier {
   final _obrasDe = <String?, List<Obra>>{};
   final _seriesDe = <String?, Map<String, List<Obra>>>{};
   final _progresso = <String, Progresso>{};
+
+  /// O que foi lido em cada dia.
+  final diario = Diario();
+  final _favoritas = <String>{};
+  final _organizacao = Organizacao();
   bool varrendo = false;
   int achados = 0;
 
@@ -153,6 +164,19 @@ class Acervo extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('Progresso guardado ilegível: $e');
+    }
+    try {
+      diario.ler(jsonDecode(guardado.getString(_chaveDiario) ?? 'null'));
+    } catch (e) {
+      debugPrint('Diário guardado ilegível: $e');
+    }
+    _favoritas.addAll(guardado.getStringList(_chaveFavoritas) ?? const []);
+    try {
+      _organizacao.ler(
+        jsonDecode(guardado.getString(_chaveOrganizacao) ?? 'null'),
+      );
+    } catch (e) {
+      debugPrint('Organização guardada ilegível: $e');
     }
     _vigiarSaida();
     await _lerLista();
@@ -306,7 +330,12 @@ class Acervo extends ChangeNotifier {
 
   /// Caminho pronto para comparar por começo de texto. No Windows, maiúscula e
   /// tipo de barra não contam.
-  static String _raiz(String caminho) {
+  static String _raiz(String caminho) => _raizes[caminho] ??= _normal(caminho);
+
+  // Normalizar milhares de caminhos a cada redesenho pesava no telefone.
+  static final _raizes = <String, String>{};
+
+  static String _normal(String caminho) {
     var c = p.normalize(caminho);
     if (Platform.isWindows) c = c.toLowerCase();
     return c.endsWith(p.separator) ? c : '$c${p.separator}';
@@ -583,14 +612,21 @@ class Acervo extends ChangeNotifier {
   Progresso? progresso(String path) => _progresso[path];
 
   Future<void> marcar(String path, int pagina, int total, {int visiveis = 1}) {
-    final lida =
-        pagina + visiveis >= total || (_progresso[path]?.lida ?? false);
+    final antes = _progresso[path];
+    final noFim = pagina + visiveis >= total;
+    final lida = noFim || (antes?.lida ?? false);
+    diario.anotar(
+      path,
+      de: antes?.pagina,
+      para: pagina,
+      terminou: noFim && !(antes?.lida ?? false),
+    );
     _progresso[path] = Progresso(
       pagina,
       total,
       DateTime.now(),
       lida: lida,
-      noFim: pagina + visiveis >= total,
+      noFim: noFim,
     );
     notifyListeners();
     return _salvar();
@@ -623,6 +659,7 @@ class Acervo extends ChangeNotifier {
     try {
       final guardado = _guardado ??= await SharedPreferences.getInstance();
       await guardado.setString(_chaveProgresso, jsonEncode(_progresso));
+      await guardado.setString(_chaveDiario, jsonEncode(diario));
       espera.complete();
     } catch (e, pilha) {
       debugPrint('Não guardei o progresso: $e');
@@ -673,6 +710,17 @@ class Acervo extends ChangeNotifier {
     notifyListeners();
     unawaited(_salvar());
     return antes;
+  }
+
+  bool favorita(Obra o) => _favoritas.contains(o.path);
+
+  Future<void> favoritar(Iterable<Obra> obras, bool sim) async {
+    for (final o in obras) {
+      sim ? _favoritas.add(o.path) : _favoritas.remove(o.path);
+    }
+    notifyListeners();
+    final guardado = _guardado ??= await SharedPreferences.getInstance();
+    await guardado.setStringList(_chaveFavoritas, _favoritas.toList());
   }
 
   /// Desfaz [marcarLidas].
@@ -728,11 +776,126 @@ class Acervo extends ChangeNotifier {
   List<Obra> obrasDe(String? id) => _obrasDe[id] ??= () {
     final b = _achar(id);
     final raizes = [for (final pasta in b?.pastas ?? pastas) _raiz(pasta)];
-    return [
+    final arrumadas =
+        _organizacao.series.isNotEmpty || _organizacao.edicoes.isNotEmpty;
+    final saida = [
       for (final o in _achadas)
-        if (raizes.any(_raiz(o.path).startsWith)) o,
+        if (raizes.any(_raiz(o.path).startsWith) &&
+            !_organizacao.escondidas.contains(o.path))
+          arrumadas ? _organizacao.arrumar(o) : o,
     ];
+    if (arrumadas) {
+      saida.sort((a, b) => compareNatural(a.nome.titulo, b.nome.titulo));
+    }
+    return saida;
   }();
+
+  // Organização. Nada daqui chega aos arquivos.
+
+  List<Colecao> get colecoes => _organizacao.colecoes;
+
+  /// As cópias que a pessoa tirou da vista e continuam nas pastas.
+  List<Obra> get escondidas => [
+    for (final o in _achadas)
+      if (_organizacao.escondidas.contains(o.path)) o,
+  ];
+
+  bool serieRenomeada(String serie) => _organizacao.renomeada(serie);
+
+  bool corrigida(Obra o) => _organizacao.edicoes.containsKey(o.path);
+
+  Future<void> renomearSeries(Iterable<String> de, String para) =>
+      _organizar(() => _organizacao.renomear(de, para));
+
+  Future<void> desfazerNome(String serie) =>
+      _organizar(() => _organizacao.desfazerNome(serie));
+
+  Future<void> corrigir(Obra o, String serie, num? numero) => _organizar(
+    () => _organizacao.edicoes[o.path] = (serie: serie, numero: numero),
+  );
+
+  Future<void> descorrigir(Obra o) =>
+      _organizar(() => _organizacao.edicoes.remove(o.path));
+
+  Future<void> esconder(Iterable<Obra> obras, bool sim) => _organizar(() {
+    for (final o in obras) {
+      sim
+          ? _organizacao.escondidas.add(o.path)
+          : _organizacao.escondidas.remove(o.path);
+    }
+  });
+
+  Future<Colecao> criarColecao(String nome) async {
+    final nova = Colecao(_novoId(), nome.trim());
+    await _organizar(() => colecoes.add(nova));
+    return nova;
+  }
+
+  Future<void> renomearColecao(String id, String nome) =>
+      _naColecao(id, (c) => c.nome = nome.trim());
+
+  Future<void> apagarColecao(String id) =>
+      _organizar(() => colecoes.removeWhere((c) => c.id == id));
+
+  /// Desfaz [apagarColecao].
+  Future<void> devolverColecao(Colecao c) => _organizar(() {
+    if (!colecoes.any((outra) => outra.id == c.id)) colecoes.add(c);
+  });
+
+  /// Quantas entraram: o que já estava fica onde está.
+  Future<int> porNaColecao(String id, Iterable<Obra> obras) async {
+    var novas = 0;
+    await _naColecao(id, (c) {
+      for (final o in obras) {
+        if (c.caminhos.contains(o.path)) continue;
+        c.caminhos.add(o.path);
+        novas++;
+      }
+    });
+    return novas;
+  }
+
+  Future<void> tirarDaColecao(String id, Obra o) =>
+      _naColecao(id, (c) => c.caminhos.remove(o.path));
+
+  /// As posições são as da tela, que não mostra o que sumiu da pasta.
+  Future<void> moverNaColecao(String id, int de, int para) =>
+      _naColecao(id, (c) {
+        final visiveis = daColecao(c);
+        if (de == para || de >= visiveis.length || para >= visiveis.length) {
+          return;
+        }
+        final quem = visiveis[de].path, alvo = visiveis[para].path;
+        c.caminhos.remove(quem);
+        final lugar = c.caminhos.indexOf(alvo);
+        c.caminhos.insert(de < para ? lugar + 1 : lugar, quem);
+      });
+
+  /// Na ordem da pessoa, só o que existe agora: uma pasta fora do ar não
+  /// apaga a edição da coleção.
+  List<Obra> daColecao(Colecao c) {
+    final aqui = {for (final o in obras) o.path: o};
+    return [for (final caminho in c.caminhos) ?aqui[caminho]];
+  }
+
+  /// Onde a coleção continua: a aberta no meio, senão a primeira não lida.
+  Obra? seguirNaColecao(Colecao c) {
+    final lista = daColecao(c);
+    return lista.where(emAndamento).firstOrNull ??
+        lista.where((o) => !(_progresso[o.path]?.lida ?? false)).firstOrNull ??
+        lista.firstOrNull;
+  }
+
+  Future<void> _naColecao(String id, void Function(Colecao) mudanca) =>
+      _organizar(() => colecoes.where((c) => c.id == id).forEach(mudanca));
+
+  Future<void> _organizar(void Function() mudanca) async {
+    await lerGuardado();
+    mudanca();
+    _esquecer();
+    notifyListeners();
+    await _guardado!.setString(_chaveOrganizacao, jsonEncode(_organizacao));
+  }
 
   /// Os começados, do mais recente ao mais antigo.
   List<Obra> get lendo => lendoDe(null);
@@ -848,6 +1011,10 @@ class Acervo extends ChangeNotifier {
 
   final _quadros = <String, Future<File?>>{};
 
+  static final _maximoDeUmaVez = Platform.isAndroid
+      ? 3
+      : (Platform.numberOfProcessors ~/ 4).clamp(2, 4);
+
   /// Poucas de cada vez: abrir dezenas de arquivos juntos trava a tela. A
   /// última pedida sai primeiro, porque é a que está à vista.
   Future<T> _naFila<T>(
@@ -864,7 +1031,7 @@ class Acervo extends ChangeNotifier {
         feito.completeError(e, pilha);
       }
     });
-    if (_trabalhando < 2) unawaited(_trabalhar());
+    if (_trabalhando < _maximoDeUmaVez) unawaited(_trabalhar());
     return feito.future;
   }
 
@@ -904,6 +1071,14 @@ class Acervo extends ChangeNotifier {
       );
       final destino = File(p.join(pasta.path, '$chave.png'));
       if (await destino.exists() && await destino.length() > 0) return destino;
+      // O EPUB tem ordem própria, que só o lado Dart conhece.
+      if (Platform.isAndroid && !obra.path.toLowerCase().endsWith('.epub')) {
+        final nativa = File(p.join(pasta.path, '$chave.jpg'));
+        if (await nativa.exists() && await nativa.length() > 0) return nativa;
+        if (await reduzirNoAndroid(obra.path, nativa.path, indice, largura)) {
+          return nativa;
+        }
+      }
       // A primeira página de um RAR ou 7Z sai sem extrair o arquivo todo.
       var bytes = indice == 0 ? await Fonte.primeiraPagina(obra.path) : null;
       if (bytes == null) {

@@ -284,27 +284,35 @@ class Encadernacao extends CustomPainter {
       o.espiral != espiral;
 }
 
-/// Desenha o shader uma vez à toa, para a primeira virada não engasgar.
-void aquecer(ui.FragmentShader shader) {
-  ui.Image vazio(void Function(Canvas) desenho) {
+/// Desenha o shader uma vez à toa, para a primeira virada não engasgar. A
+/// imagem é esperada: descartada antes disso, a placa de vídeo nem chega a
+/// montar o shader.
+Future<void> aquecer(ui.FragmentShader shader) async {
+  const lado = 64.0;
+  Future<ui.Image> desenhar(void Function(Canvas) desenho) async {
     final gravador = ui.PictureRecorder();
     desenho(Canvas(gravador));
     final quadro = gravador.endRecording();
-    final imagem = quadro.toImageSync(8, 8);
-    quadro.dispose();
-    return imagem;
+    try {
+      return await quadro.toImage(lado.toInt(), lado.toInt());
+    } finally {
+      quadro.dispose();
+    }
   }
 
-  final pagina = vazio((c) => c.drawColor(Colors.white, BlendMode.src));
-  final lado = Lado(pagina, const Rect.fromLTWH(0, 0, 8, 8));
-  vazio(
+  final pagina = await desenhar(
+    (c) => c.drawColor(Colors.white, BlendMode.src),
+  );
+  final folha = Lado(pagina, const Rect.fromLTWH(0, 0, lado, lado));
+  final pronta = await desenhar(
     (c) => FolhaVirando(
       shader: shader,
-      antiga: lado,
-      nova: lado,
+      antiga: folha,
+      nova: folha,
       fundo: Colors.black,
       t: const AlwaysStoppedAnimation(.5),
-    ).paint(c, const Size(8, 8)),
-  ).dispose();
+    ).paint(c, const Size(lado, lado)),
+  );
+  pronta.dispose();
   pagina.dispose();
 }

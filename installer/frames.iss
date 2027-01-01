@@ -5,7 +5,7 @@
 [Setup]
 AppId={{7E0B6F52-9C1D-4B7A-9E55-3F2A8C41D6B0}
 AppName=Frames
-AppVersion=1.1.0
+AppVersion=1.2.0
 DefaultDirName={localappdata}\Programs\Frames
 DisableProgramGroupPage=yes
 DisableDirPage=yes

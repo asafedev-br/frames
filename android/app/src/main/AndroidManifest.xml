@@ -242,6 +242,17 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- A biblioteca no app Arquivos, com a capa de cada quadrinho. -->
+        <provider
+            android:name=".Documentos"
+            android:authorities="${applicationId}.documentos"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

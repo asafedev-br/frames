@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'acervo/acervo.dart';
@@ -13,6 +14,7 @@ import 'atualizacao.dart';
 import 'biblioteca/inicio.dart';
 import 'estilos/textos.dart';
 import 'leitor/leitor.dart';
+import 'novidades.dart';
 import 'tema.dart';
 
 Future<void> main(List<String> args) async {
@@ -60,7 +62,13 @@ class _NexusReaderState extends State<NexusReader> with WidgetsBindingObserver {
     usarIdioma(_aparencia.texto('idioma'));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final contexto = _navegador.currentState?.overlay?.context;
-      if (contexto != null) unawaited(atualizarNaAbertura(contexto));
+      if (contexto == null) return;
+      // Primeiro o que mudou; depois a pergunta sobre versões novas.
+      unawaited(
+        mostrarNovidades(contexto).then((_) async {
+          if (contexto.mounted) await atualizarNaAbertura(contexto);
+        }),
+      );
     });
     if (!Platform.isAndroid) return;
     WidgetsBinding.instance.addPostFrameCallback(
@@ -140,6 +148,14 @@ class _NexusReaderState extends State<NexusReader> with WidgetsBindingObserver {
             // A troca de tema vale na hora: misturar dois temas no meio do
             // caminho quebra os estilos de texto.
             themeAnimationStyle: AnimationStyle.noAnimation,
+            // O relógio do celular acompanha o tema do app, que pode não ser o
+            // do sistema.
+            builder: (context, filho) => AnnotatedRegion<SystemUiOverlayStyle>(
+              value: Theme.of(context).brightness == Brightness.dark
+                  ? SystemUiOverlayStyle.light
+                  : SystemUiOverlayStyle.dark,
+              child: filho!,
+            ),
             home: inicial == null
                 ? Inicio(acervo: _acervo)
                 : Leitor(initialPath: inicial, acervo: _acervo),

@@ -20,9 +20,18 @@ private const val PEDIR_ACESSO = 4101
 private const val PEDIR_LEITURA = 4102
 private const val ESCOLHER_PASTA = 4103
 private const val ESCOLHER_ARQUIVO = 4104
+private const val ABRIR_ATALHO = "io.github.asafedev_br.frames.ABRIR"
 
 class MainActivity : FlutterActivity() {
-    private val fundo = Executors.newFixedThreadPool(2)
+    private val fundo = Executors.newFixedThreadPool(3)
+
+    /** As capas têm fila própria e cedem a vez para a leitura. */
+    private val capas = Executors.newFixedThreadPool(3) { tarefa ->
+        Thread {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            tarefa.run()
+        }
+    }
     private var canal: MethodChannel? = null
 
     /** Arquivo pedido antes de o Dart estar ouvindo. */
@@ -55,7 +64,67 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun pedido(intent: Intent): Uri? =
-        if (intent.action == Intent.ACTION_VIEW) intent.data else null
+        when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            ABRIR_ATALHO -> intent.getStringExtra("caminho")?.let { Uri.fromFile(java.io.File(it)) }
+            else -> null
+        }
+
+    /** Os botões de volume viram a página enquanto a leitura pede. */
+    private var volume = false
+
+    override fun dispatchKeyEvent(evento: android.view.KeyEvent): Boolean {
+        val sentido = when (evento.keyCode) {
+            android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> 1
+            android.view.KeyEvent.KEYCODE_VOLUME_UP -> -1
+            else -> 0
+        }
+        if (!volume || sentido == 0) return super.dispatchKeyEvent(evento)
+        // Segurar o botão não dispara uma rajada de páginas.
+        if (evento.action == android.view.KeyEvent.ACTION_DOWN && evento.repeatCount == 0) {
+            canal?.invokeMethod("volume", sentido)
+        }
+        return true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Documentos.avisar(applicationContext)
+    }
+
+    /** Falso quando a tela de início não aceita atalhos. */
+    private fun fixar(caminho: String, titulo: String, capa: String?): Boolean {
+        if (Build.VERSION.SDK_INT < 26) return false
+        val atalhos = getSystemService(android.content.pm.ShortcutManager::class.java) ?: return false
+        if (!atalhos.isRequestPinShortcutSupported) return false
+        val icone = capa?.let(android.graphics.BitmapFactory::decodeFile)
+            ?.let { android.graphics.drawable.Icon.createWithAdaptiveBitmap(quadrado(it)) }
+            ?: android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher)
+        val atalho = android.content.pm.ShortcutInfo.Builder(this, "obra:${caminho.hashCode()}")
+            .setShortLabel(titulo)
+            .setIcon(icone)
+            .setIntent(
+                Intent(this, MainActivity::class.java).setAction(ABRIR_ATALHO)
+                    .putExtra("caminho", caminho),
+            ).build()
+        return atalhos.requestPinShortcut(atalho, null)
+    }
+
+    /** O alto da capa num quadrado: o recorte do ícone come as bordas. */
+    private fun quadrado(capa: android.graphics.Bitmap): android.graphics.Bitmap {
+        val lado = 432
+        val saida = android.graphics.Bitmap.createBitmap(
+            lado, lado, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val corte = minOf(capa.width, capa.height)
+        android.graphics.Canvas(saida).drawBitmap(
+            capa,
+            android.graphics.Rect((capa.width - corte) / 2, 0, (capa.width + corte) / 2, corte),
+            android.graphics.Rect(0, 0, lado, lado),
+            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
+        )
+        return saida
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -82,6 +151,43 @@ class MainActivity : FlutterActivity() {
                 val indices = chamada.argument<List<Int>>("indices")?.toSet()
                 emFundo({ Compactados.extrair(origem, destino, indices) }, resposta::success)
             }
+            "parar" -> {
+                Compactados.parar(chamada.arguments as String)
+                resposta.success(null)
+            }
+            "reduzir" -> {
+                val origem = java.io.File(chamada.argument<String>("origem")!!)
+                val destino = java.io.File(chamada.argument<String>("destino")!!)
+                val indice = chamada.argument<Int>("indice")!!
+                val largura = chamada.argument<Int>("largura")!!
+                capas.execute {
+                    val feita = try {
+                        Capas.reduzir(origem, destino, indice, largura)
+                    } catch (e: Exception) {
+                        android.util.Log.w("Frames", e)
+                        false
+                    } catch (e: OutOfMemoryError) {
+                        false
+                    }
+                    runOnUiThread { resposta.success(feita) }
+                }
+            }
+            "volume" -> {
+                volume = chamada.arguments as Boolean
+                resposta.success(null)
+            }
+            "acesa" -> {
+                val marca = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                if (chamada.arguments as Boolean) window.addFlags(marca) else window.clearFlags(marca)
+                resposta.success(null)
+            }
+            "fixar" -> resposta.success(
+                fixar(
+                    chamada.argument<String>("caminho")!!,
+                    chamada.argument<String>("titulo")!!,
+                    chamada.argument<String>("capa"),
+                ),
+            )
             "escolherPasta", "escolherArquivo" -> {
                 if (escolha != null) return resposta.success(null)
                 escolha = resposta

@@ -16,10 +16,12 @@ import '../acervo/acervo.dart';
 import '../aparencia.dart';
 import '../acervo/nome.dart';
 import '../biblioteca/icones.dart';
+import '../arquivos/android.dart' show aoApertarVolume, usarBotoesDeVolume;
 import '../arquivos/container.dart';
 import '../arquivos/fonte.dart';
 import '../tema.dart';
 import 'ajustes.dart';
+import 'conforto.dart';
 import 'continuo.dart';
 import 'estados.dart';
 import 'grade.dart';
@@ -27,7 +29,9 @@ import 'mao.dart';
 import 'miniaturas.dart';
 import 'moldura.dart';
 import 'paginas.dart';
+import 'quadros.dart';
 import 'regua.dart';
+import 'tom.dart';
 import 'virada.dart';
 import '../estilos/textos.dart';
 
@@ -58,6 +62,18 @@ class _Virada {
   Lado get lado => Lado(folha.imagem, onde, folha.lombada);
 }
 
+class _SoAPagina extends CustomClipper<Rect> {
+  _SoAPagina(this.onde);
+
+  final Rect onde;
+
+  @override
+  Rect getClip(Size size) => onde;
+
+  @override
+  bool shouldReclip(_SoAPagina a) => a.onde != onde;
+}
+
 /// Leitor de teste. O comportamento de zoom, rolagem e mouse segue o do
 /// YACReader (GPL-3.0): o zoom vale para todas as páginas e mira no cursor, a
 /// roda rola antes de virar e arrastar move a página.
@@ -65,7 +81,16 @@ class _Virada {
 /// A posição e o tamanho da página são calculados aqui, sem rolagens do
 /// Flutter, para zoom e deslocamento mudarem juntos no mesmo quadro.
 class Leitor extends StatefulWidget {
-  const Leitor({super.key, this.initialPath, this.acervo, this.direcaoPadrao});
+  const Leitor({
+    super.key,
+    this.initialPath,
+    this.acervo,
+    this.direcaoPadrao,
+    this.fila,
+  });
+
+  /// Ordem de leitura de uma coleção: manda na próxima edição.
+  final List<Obra>? fila;
 
   /// Passa na frente do tipo da biblioteca. Nulo, vale o [Acervo.direcaoDe].
   /// Nos dois casos, a escolha da pessoa e o arquivo mandam mais.
@@ -109,6 +134,15 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
   bool get _vertical => (_escolhida ?? _automatica) == Direcao.webtoon;
   bool get _duplaViva => _dupla && !_vertical;
   final _rolagem = ControleContinuo();
+  final _tom = TomDaLeitura();
+  final _conforto = Conforto();
+  final _telaAcesa = TelaAcesa();
+  late final AnimationController _sozinho;
+  bool _semMargens = false; // como as páginas prontas foram feitas
+
+  ({Offset ponto, bool dedo})? _lupa;
+  int? _volta; // de onde a pessoa saltou
+  Timer? _relogioDaVolta;
   bool _fimDaRolagem = false;
 
   bool _dupla = false;
@@ -271,17 +305,158 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
       ..addStatusListener((estado) {
         if (estado != AnimationStatus.completed) return;
         setState(_encerrarVirada);
-        if (_pendentes == 0) return;
+        if (_pendentes == 0) {
+          _retomar();
+          return;
+        }
         final sentido = _pendentes.sign;
         final resto = _pendentes - sentido;
         _passar(sentido, doFim: sentido < 0, apressado: true);
         _pendentes = resto;
       });
     _rolagem.addListener(() => setState(() {}));
+    _sozinho =
+        AnimationController(
+          vsync: this,
+          // É tempo de leitura, não enfeite: vale também sem animações.
+          animationBehavior: AnimationBehavior.preserve,
+        )..addStatusListener((estado) {
+          if (estado == AnimationStatus.completed) _passarSozinho();
+        });
+    _conforto.addListener(_mudouOConforto);
+    unawaited(_conforto.carregar());
+    aoApertarVolume = (sentido) {
+      if (!mounted || !(ModalRoute.isCurrentOf(context) ?? true)) return;
+      sentido > 0 ? _avancar() : _voltar();
+    };
     unawaited(_rolagem.carregar());
+    unawaited(_tom.carregar());
     _preparativos();
     final inicial = widget.initialPath;
     if (inicial != null) _abrir(inicial);
+  }
+
+  // Conforto.
+
+  void _mudouOConforto() {
+    usarBotoesDeVolume(_conforto.volume);
+    _conforto.telaAcesa && _paginas != null
+        ? _telaAcesa.renovar()
+        : _telaAcesa.soltar();
+    if (_semMargens != _conforto.semMargens) {
+      _semMargens = _conforto.semMargens;
+      _refazerPaginas();
+    }
+    _contarSozinho();
+    setState(() {});
+  }
+
+  /// As páginas prontas não servem mais: são preparadas de novo.
+  void _refazerPaginas() {
+    if (_paginas == null || _vertical) return;
+    _parar();
+    _virando.stop();
+    setState(() {
+      _encerrarVirada();
+      _pendentes = 0;
+      _descartarTudo();
+      _pos = null;
+    });
+    _carregar();
+  }
+
+  /// Recomeça a contagem da página, ou para quando não é a hora.
+  void _contarSozinho() {
+    if (!_conforto.sozinho || _paginas == null) {
+      _sozinho.stop();
+      _sozinho.value = 0;
+      return;
+    }
+    _sozinho.duration = Duration(seconds: _conforto.intervalo);
+    _sozinho.forward(from: 0);
+  }
+
+  void _passarSozinho() {
+    // Com um painel na frente ou a lupa na mão, a página espera.
+    final livre =
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        _lupa == null &&
+        !_abertas &&
+        _visivel == _atual;
+    if (livre) {
+      final ultima = _vertical
+          ? _fimDaRolagem
+          : _seguinte(_atual) >= _paginas!.total;
+      if (ultima) return _conforto.passarSozinho(null);
+      final antes = _atual;
+      _avancar();
+      // Virou: [_lembrar] já recomeçou a contagem.
+      if (antes != _atual) return;
+    }
+    _contarSozinho();
+  }
+
+  void _alternarSozinho() {
+    if (_paginas == null) return;
+    _conforto.passarSozinho(_conforto.sozinho ? null : _conforto.intervalo);
+    _avisar(
+      _conforto.sozinho
+          ? tr('Passando a cada {0} s', [_conforto.intervalo])
+          : tr('Parou de passar sozinho'),
+    );
+  }
+
+  /// A página a que se volta depois de um salto. Arrastar a régua dá muitos
+  /// saltos seguidos: vale o lugar de antes do primeiro.
+  void _lembrarVolta(int destino) {
+    if ((destino - _atual).abs() <= 2) return;
+    _volta ??= _atual;
+    if (_volta == destino) _volta = null;
+    _relogioDaVolta?.cancel();
+    _relogioDaVolta = Timer(const Duration(seconds: 8), () {
+      if (mounted) setState(() => _volta = null);
+    });
+  }
+
+  void _voltarAoLugar() {
+    final volta = _volta;
+    if (volta == null) return;
+    _relogioDaVolta?.cancel();
+    _ir(volta, salto: false);
+    setState(() => _volta = null);
+  }
+
+  void _abrirLupa(Offset ponto, {required bool dedo}) {
+    final f = _folha;
+    if (f == null || _virada != null || _vertical) return;
+    setState(() => _lupa = (ponto: ponto, dedo: dedo));
+    // A lente pede os detalhes que a página na tela não precisava.
+    final paginas = _paginas!;
+    for (final i in [_visivel, if (_duplaViva) _visivel + 1]) {
+      final pronta = _prontas[i];
+      if (pronta == null || _preparando.contains(i)) continue;
+      final tem = pronta.imagem.width / pronta.tamanho.width;
+      if (tem >= _tetoDe(pronta.tamanho) - .03) continue;
+      _preparando.add(i);
+      unawaited(_preparar(paginas, i, inteira: true));
+    }
+  }
+
+  void _moverLupa(Offset ponto) {
+    final l = _lupa;
+    if (l != null) setState(() => _lupa = (ponto: ponto, dedo: l.dedo));
+  }
+
+  void _fecharLupa() {
+    if (_lupa != null) setState(() => _lupa = null);
+  }
+
+  /// Acabou a animação: as vizinhas que esperavam podem ser preparadas.
+  void _retomar() {
+    final paginas = _paginas;
+    if (paginas == null || _vertical) return;
+    unawaited(_trabalhar(paginas));
+    _afinar();
   }
 
   @override
@@ -295,8 +470,15 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
     if (_celular) {
       unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     }
+    aoApertarVolume = null;
+    usarBotoesDeVolume(false);
+    _telaAcesa.soltar();
+    _relogioDaVolta?.cancel();
+    _sozinho.dispose();
+    _conforto.dispose();
     _relogio.dispose();
     _rolagem.dispose();
+    _tom.dispose();
     _curvaDaFolha.dispose();
     _virando.dispose();
     _encerrarVirada();
@@ -324,11 +506,67 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
     if (_dupla && _paginas != null) _alternarDupla(true);
     try {
       final programa = await ui.FragmentProgram.fromAsset('shaders/folha.frag');
-      if (mounted) aquecer(_shader = programa.fragmentShader());
+      if (!mounted) return;
+      final shader = programa.fragmentShader();
+      await aquecer(shader);
+      // Até aqui a página desliza: melhor que engasgar.
+      if (!mounted) return shader.dispose();
+      _shader = shader;
+      _ensaiar();
     } catch (e) {
       // Sem shader a página desliza; a leitura não para.
       debugPrint('Virada de folha indisponível: $e');
     }
+  }
+
+  bool _ensaiado = false;
+  bool _ensaiando = false;
+  double _passoDoEnsaio = .05;
+
+  /// A placa de vídeo só monta o shader quando ele aparece na tela. Um quadro
+  /// dele escondido atrás da página, com a leitura parada, tira esse engasgo
+  /// da primeira virada.
+  void _ensaiar() {
+    if (_ensaiado || _shader == null || _prontas.length < 2) return;
+    _ensaiado = true;
+    Timer(const Duration(milliseconds: 350), () {
+      if (!mounted || _virada != null) return;
+      setState(() => _ensaiando = true);
+      unawaited(_ensaiarAteOFim());
+    });
+  }
+
+  Future<void> _ensaiarAteOFim() async {
+    for (final t in const [.05, .5, .95]) {
+      _passoDoEnsaio = t;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || _virada != null) break;
+      setState(() {});
+    }
+    if (mounted) setState(() => _ensaiando = false);
+  }
+
+  /// No tamanho e no lugar da página, que a cobre: a placa prepara coisas
+  /// diferentes para um desenho pequeno, e aí o engasgo continuava.
+  Widget _ensaio(_Folha folha) {
+    final medida = _medida(folha);
+    final onde = _posicao(medida) & medida;
+    final lado = Lado(folha.imagem, onde);
+    // Com a próxima página: a primeira ida dela à placa também engasgava.
+    final proxima = _prontas[_atual + 1]?.imagem;
+    return ClipRect(
+      clipper: _SoAPagina(onde.shift(_desvio(folha, onde))),
+      child: CustomPaint(
+        size: Size.infinite,
+        painter: FolhaVirando(
+          shader: _shader!,
+          antiga: lado,
+          nova: proxima == null ? lado : Lado(proxima, onde),
+          fundo: Estilo.de(context).fundoDoLeitor,
+          t: AlwaysStoppedAnimation(_passoDoEnsaio),
+        ),
+      ),
+    );
   }
 
   Future<void> _escolherTransicao(Transicao nova) async {
@@ -471,8 +709,15 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
     double largura(_Folha f) => f.tamanho.width * altura / f.tamanho.height;
     final le = largura((esquerda ?? direita)!);
     final ld = largura((direita ?? esquerda)!);
+    // As páginas podem estar reduzidas: a montagem não inventa pixels.
+    final escala = math.min(
+      1.0,
+      [
+        for (final f in [?esquerda, ?direita]) f.imagem.height / altura,
+      ].reduce(math.max),
+    );
     final gravador = ui.PictureRecorder();
-    final tela = Canvas(gravador);
+    final tela = Canvas(gravador)..scale(escala);
     void desenhar(_Folha f, double x, double w) => tela.drawImageRect(
       f.imagem,
       Rect.fromLTWH(
@@ -487,7 +732,10 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
     if (esquerda != null) desenhar(esquerda, 0, le);
     if (direita != null) desenhar(direita, le, ld);
     final quadro = gravador.endRecording();
-    final imagem = quadro.toImageSync((le + ld).round(), altura.round());
+    final imagem = quadro.toImageSync(
+      math.max(1, ((le + ld) * escala).round()),
+      math.max(1, (altura * escala).round()),
+    );
     quadro.dispose();
     return _Folha(
       imagem,
@@ -510,6 +758,8 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
       await mostrarAjustesContinuos(
         _dentro.currentContext!,
         controle: _rolagem,
+        tom: _tom,
+        conforto: _conforto,
         direcao: _escolhida,
         escolherDirecao: _escolherDirecao,
       );
@@ -558,6 +808,8 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
         _demonstrar();
       },
       verDeNovo: _demonstrar,
+      tom: _tom,
+      conforto: _conforto,
     );
     if (!mounted) return;
     _cancelarDemo();
@@ -654,6 +906,7 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
     if (_demo == null) return;
     _virando.stop();
     setState(_encerrarVirada);
+    _retomar();
   }
 
   // Marcadores.
@@ -705,6 +958,23 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
     if (mounted && escolhida != null && _paginas == paginas) _ir(escolhida);
   }
 
+  /// Um quadro por vez, na ordem da leitura.
+  Future<void> _lerPorQuadros() async {
+    final paginas = _paginas;
+    if (paginas == null || _vertical) return;
+    _esconderBarras();
+    final saida = await lerQuadroAQuadro(
+      _dentro.currentContext!,
+      paginas: paginas,
+      pagina: _atual,
+      rtl: _rtl,
+      tom: _tom,
+    );
+    if (!mounted || saida == null || _paginas != paginas) return;
+    _ir(saida.pagina);
+    if (saida.fim) await _fimDeEdicao();
+  }
+
   // Obra, cor da capa e fim da edição.
 
   Future<Obra> _obraDe(String path) async {
@@ -754,6 +1024,11 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
       : Nome.de(p.basenameWithoutExtension(path));
 
   Obra? _proximaDe(String path) {
+    final fila = widget.fila;
+    final naFila = fila?.indexWhere((o) => o.path == path) ?? -1;
+    if (naFila >= 0) {
+      return naFila + 1 < fila!.length ? fila[naFila + 1] : null;
+    }
     for (final serie in widget.acervo?.series.values ?? const <List<Obra>>[]) {
       final i = serie.indexWhere((o) => o.path == path);
       if (i >= 0) return i + 1 < serie.length ? serie[i + 1] : null;
@@ -899,7 +1174,10 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
         _pos = null;
         _doFim = false;
         _fimDaRolagem = false;
+        _volta = null;
+        _lupa = null;
       });
+      _conforto.recomecar();
       _carregar();
       _lembrar();
       if (_duplaViva) unawaited(_medirPaginas(paginas));
@@ -925,6 +1203,9 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
   void _lembrar() {
     final paginas = _paginas;
     if (paginas == null) return;
+    _conforto.chegou(_atual);
+    if (_conforto.telaAcesa) _telaAcesa.renovar();
+    _contarSozinho();
     unawaited(
       widget.acervo?.marcar(
         paginas.path,
@@ -968,15 +1249,91 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
 
     _prontas.removeWhere(sai);
     _duplas.removeWhere(sai);
-    for (final i in janela) {
-      if (!_prontas.containsKey(i) && _preparando.add(i)) {
-        _preparar(paginas, i);
+    unawaited(_trabalhar(paginas));
+  }
+
+  int _trabalhando = 0;
+
+  /// A página pedida vem primeiro e sozinha; depois as vizinhas, duas por vez.
+  /// Com a folha no ar só trabalha quem está faltando na tela: decodificar
+  /// durante a virada é o que a fazia engasgar.
+  Future<void> _trabalhar(Paginas paginas) async {
+    while (mounted && _paginas == paginas && !_vertical) {
+      final falta = _faltaNaTela;
+      if (!falta && (_virada != null || _trabalhando >= 2)) return;
+      if (falta && _trabalhando >= 3) return;
+      final i = paginas
+          .janela(_atual, dupla: _dupla)
+          .where(
+            (i) =>
+                !_prontas.containsKey(i) &&
+                !_falhas.contains(i) &&
+                !_preparando.contains(i),
+          )
+          .firstOrNull;
+      if (i == null) return;
+      if (_trabalhando > 0 && falta && !_daTela(i)) return;
+      _preparando.add(i);
+      _trabalhando++;
+      try {
+        // A segunda vaga é aberta aqui; a primeira segue no laço.
+        if (!falta && _trabalhando < 2) unawaited(_trabalhar(paginas));
+        await _preparar(paginas, i);
+      } finally {
+        _trabalhando--;
       }
     }
   }
 
-  Future<void> _preparar(Paginas paginas, int i) async {
-    bool vale() => mounted && _paginas == paginas;
+  bool _daTela(int i) => i == _atual || (_duplaViva && i == _atual + 1);
+
+  bool get _faltaNaTela {
+    for (final i in [_atual, if (_duplaViva) _atual + 1]) {
+      if (i < _paginas!.total &&
+          !_prontas.containsKey(i) &&
+          !_falhas.contains(i)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Quanto da página original a tela consegue mostrar, com folga para um
+  /// pouco de zoom. Decodificar mais que isso só gasta memória e tempo.
+  double _nitidezPara(Size tamanho, {bool agora = false}) {
+    final tela = _tela.isEmpty ? MediaQuery.sizeOf(context) : _tela;
+    final cabe = math.min(
+      tela.width / tamanho.width,
+      tela.height / tamanho.height,
+    );
+    final zoom = _largura
+        ? tela.width / tamanho.width / cabe
+        : math.max(1.0, _zoomAlvo);
+    final precisa = cabe * zoom * MediaQuery.devicePixelRatioOf(context);
+    return agora ? precisa : precisa * 1.25;
+  }
+
+  /// Depois do zoom, a página na tela é refeita com os detalhes que faltam.
+  void _afinar() {
+    final paginas = _paginas;
+    if (paginas == null || _vertical || _virada != null) return;
+    for (final i in [_visivel, if (_duplaViva) _visivel + 1]) {
+      final f = _prontas[i];
+      if (f == null || _preparando.contains(i)) continue;
+      final tem = f.imagem.width / f.tamanho.width;
+      if (tem >= _tetoDe(f.tamanho) - .01) continue;
+      if (_nitidezPara(f.tamanho, agora: true) <= tem * 1.05) continue;
+      _preparando.add(i);
+      unawaited(_preparar(paginas, i, inteira: true));
+    }
+  }
+
+  static double _tetoDe(Size tamanho) =>
+      math.min(1, _ladoMaximo / tamanho.longestSide);
+
+  Future<void> _preparar(Paginas paginas, int i, {bool inteira = false}) async {
+    final aparar = _semMargens;
+    bool vale() => mounted && _paginas == paginas && aparar == _semMargens;
     // Quem arrasta a barra deixa pedidos para trás: esses são descartados.
     bool perto() =>
         i == _visivel || paginas.janela(_atual, dupla: _dupla).contains(i);
@@ -984,54 +1341,78 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
       final dados = await paginas.ler(i);
       if (!vale() || !perto()) return;
       final buffer = await ui.ImmutableBuffer.fromUint8List(dados);
-      final Size tamanho;
+      Size tamanho;
+      ui.Image? bruta;
       try {
         final descricao = await ui.ImageDescriptor.encoded(buffer);
-        tamanho = Size(descricao.width.toDouble(), descricao.height.toDouble());
-        descricao.dispose();
+        try {
+          tamanho = Size(
+            descricao.width.toDouble(),
+            descricao.height.toDouble(),
+          );
+          if (!mounted || !vale() || !perto()) return;
+          final teto = _tetoDe(tamanho);
+          // Perto do tamanho original, reduzir não compensa.
+          final nitidez = inteira || _nitidezPara(tamanho) > teto * .85
+              ? teto
+              : _nitidezPara(tamanho);
+          final codec = await descricao.instantiateCodec(
+            targetWidth: nitidez < 1
+                ? math.max(1, (tamanho.width * nitidez).round())
+                : null,
+          );
+          try {
+            bruta = (await codec.getNextFrame()).image;
+          } finally {
+            codec.dispose();
+          }
+        } finally {
+          descricao.dispose();
+        }
       } finally {
         buffer.dispose();
       }
-      if (!mounted || !vale()) return;
-      // Um só tamanho de decodificação: o zoom não precisa redecodificar. Só
-      // digitalização gigante é reduzida, para seis delas não somarem 500 MB.
-      final inteira = MemoryImage(dados);
-      final ImageProvider imagem = tamanho.longestSide <= _ladoMaximo
-          ? inteira
-          : ResizeImage(
-              inteira,
-              width: tamanho.width >= tamanho.height ? _ladoMaximo : null,
-              height: tamanho.height > tamanho.width ? _ladoMaximo : null,
-            );
-      var falhou = false;
-      await precacheImage(imagem, context, onError: (_, _) => falhou = true);
-      if (!vale()) {
-        unawaited(imagem.evict());
+      if (!vale() || !perto()) {
+        bruta.dispose();
         return;
       }
-      final bruta = falhou ? null : await _decodificada(imagem);
-      // O clone basta; no cache global seria uma segunda cópia.
-      unawaited(imagem.evict());
-      if (!vale() || !perto()) {
-        bruta?.dispose();
+      final larga = tamanho.width > tamanho.height;
+      var imagem = bruta;
+      if (aparar) {
+        (imagem, tamanho) = await apararMargens(imagem, tamanho);
+        if (!vale() || !perto()) {
+          imagem.dispose();
+          return;
+        }
+      }
+      void guardar() {
+        _prontas.remove(i)?.imagem.dispose();
+        _duplas.removeWhere((chave, f) {
+          final usa = chave == i || chave + 1 == i;
+          if (usa) f.imagem.dispose();
+          return usa;
+        });
+        _prontas[i] = _Folha(imagem, tamanho);
+        if (larga) _largas.add(i);
+      }
+
+      // Vizinha pronta não muda nada à vista: não precisa redesenhar.
+      if (!_daTela(i) && i != _visivel && i != _visivel + 1) {
+        guardar();
         return;
       }
       setState(() {
-        if (bruta == null) {
-          _falhas.add(i);
-        } else {
-          _prontas[i] = _Folha(bruta, tamanho);
-          if (tamanho.width > tamanho.height) _largas.add(i);
-          _proporcao = tamanho.width / tamanho.height;
-          if (!(_rtl ? _zonasVistasManga : _zonasVistas)) _ensinarZonas();
-        }
+        guardar();
+        _proporcao = tamanho.width / tamanho.height;
+        if (!(_rtl ? _zonasVistasManga : _zonasVistas)) _ensinarZonas();
         if (_vista(_atual) != null || _falhas.contains(_atual)) {
           _visivel = _atual;
         }
       });
+      _ensaiar();
     } catch (_) {
       // Qualquer falha aqui é página ilegível.
-      if (!vale()) return;
+      if (!vale() || inteira) return;
       setState(() {
         _falhas.add(i);
         if (_vista(_atual) != null || _falhas.contains(_atual)) {
@@ -1039,28 +1420,12 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
         }
       });
     } finally {
-      if (vale()) _preparando.remove(i);
+      if (mounted && _paginas == paginas) _preparando.remove(i);
+      // Mudou no meio: a página ainda é preciso, feita do jeito novo.
+      if (mounted && _paginas == paginas && aparar != _semMargens) {
+        unawaited(_trabalhar(paginas));
+      }
     }
-  }
-
-  /// A imagem já decodificada que está no cache.
-  Future<ui.Image?> _decodificada(ImageProvider imagem) {
-    final pronta = Completer<ui.Image?>();
-    final fluxo = imagem.resolve(createLocalImageConfiguration(context));
-    late final ImageStreamListener ouvinte;
-    ouvinte = ImageStreamListener(
-      (info, _) {
-        pronta.complete(info.image.clone());
-        info.dispose();
-        fluxo.removeListener(ouvinte);
-      },
-      onError: (_, _) {
-        pronta.complete(null);
-        fluxo.removeListener(ouvinte);
-      },
-    );
-    fluxo.addListener(ouvinte);
-    return pronta.future;
   }
 
   // Geometria da página visível.
@@ -1164,7 +1529,10 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
         _pos = _limitar(Offset(de.dx, y), s);
       }
     });
-    if (chegou) _relogio.stop();
+    if (chegou) {
+      _relogio.stop();
+      _afinar();
+    }
   }
 
   // Ações.
@@ -1214,10 +1582,11 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
   }
 
   /// Salta para uma página, sem animar. [doFim] mostra a base dela.
-  void _ir(int index) {
+  void _ir(int index, {bool salto = true}) {
     final paginas = _paginas;
     if (paginas == null) return;
     final destino = _encaixar(index.clamp(0, paginas.total - 1));
+    if (salto) _lembrarVolta(destino);
     if (_vertical) return _rolagem.irPara(destino);
     if (destino != _atual) _mostrar(destino);
   }
@@ -1230,6 +1599,7 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
   }) {
     _parar();
     _pendentes = 0;
+    if (!_lupaPresa) _lupa = null;
     setState(() {
       _virando.stop();
       _encerrarVirada();
@@ -1332,6 +1702,7 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
       _pos = null;
       _doFim = false;
     });
+    _afinar();
   }
 
   /// Ajusta a uma escala em pontos de tela por pixel da página.
@@ -1342,6 +1713,7 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
     setState(() {
       _zoom = _zoomAlvo = (escala(f) / _cabe(f)).clamp(_zoomMin, _zoomMax);
     });
+    _afinar();
   }
 
   void _ajustarAltura() {
@@ -1359,7 +1731,10 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
     if (f == null) return;
     final s = _medida(f);
     _yAlvo = null;
-    setState(() => _pos = _limitar(_posicao(s) + delta, s));
+    final de = _posicao(s), para = _limitar(de + delta, s);
+    // Página que cabe na tela não sai do lugar.
+    if (para == de) return;
+    setState(() => _pos = para);
   }
 
   // Toque e trackpad.
@@ -1424,6 +1799,8 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
       _passar(sentido);
     } else if (e.buttons & kSecondaryMouseButton != 0) {
       _menu(e.position);
+    } else if (e.buttons & kMiddleMouseButton != 0) {
+      _abrirLupa(e.localPosition, dedo: false);
     } else if (e.buttons & kPrimaryMouseButton != 0) {
       setState(() => _arrastando = true);
     }
@@ -1483,6 +1860,17 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
           'M',
           _marcarPeloTeclado,
         ),
+        if (!_vertical) ...[
+          item(tr('Ler quadro a quadro'), 'Q', _lerPorQuadros),
+          item(tr('Lupa'), 'L', _alternarLupa),
+        ],
+        item(
+          _conforto.sozinho
+              ? tr('Parar de passar sozinho')
+              : tr('Passar sozinho'),
+          'P',
+          _alternarSozinho,
+        ),
         const PopupMenuDivider(),
         item(
           _vertical ? tr('Ajustes de leitura…') : tr('Virar página…'),
@@ -1501,15 +1889,29 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
 
   void _mouseMoveu(PointerMoveEvent e) {
     _mouse = e.localPosition;
+    if (_lupa != null) return _moverLupa(e.localPosition);
     if (_arrastando) _arrastar(e.delta);
   }
 
   void _mouseSoltou(PointerEvent e) {
+    if (e.kind == PointerDeviceKind.mouse && !_lupaPresa) _fecharLupa();
     if (_arrastando) setState(() => _arrastando = false);
+  }
+
+  bool _lupaPresa = false; // aberta pela tecla, segue o mouse
+
+  void _alternarLupa() {
+    if (_lupa != null) {
+      _lupaPresa = false;
+      return _fecharLupa();
+    }
+    _abrirLupa(_mouse ?? _tela.center(Offset.zero), dedo: false);
+    _lupaPresa = _lupa != null;
   }
 
   void _mouseAndou(PointerHoverEvent e) {
     _mouse = e.localPosition;
+    if (_lupa != null) return _moverLupa(e.localPosition);
     final x = e.localPosition.dx, y = e.localPosition.dy;
     final largo = _tela.width, alto = _tela.height;
     final naBorda =
@@ -1581,7 +1983,8 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
           _tamanhoReal();
           _avisar(tr('Tamanho real'));
         },
-        const SingleActivator(LogicalKeyboardKey.escape): _trocarBarras,
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            _lupa != null ? _alternarLupa() : _trocarBarras(),
         const SingleActivator(LogicalKeyboardKey.keyD): () {
           _alternarDupla(!_dupla);
           _avisar(_dupla ? tr('Duas páginas') : tr('Uma página'));
@@ -1594,6 +1997,10 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
         const SingleActivator(LogicalKeyboardKey.keyG): _irPara,
         const SingleActivator(LogicalKeyboardKey.keyM): _marcarPeloTeclado,
         const SingleActivator(LogicalKeyboardKey.keyA): _ajustar,
+        const SingleActivator(LogicalKeyboardKey.keyQ): _lerPorQuadros,
+        const SingleActivator(LogicalKeyboardKey.keyL): _alternarLupa,
+        const SingleActivator(LogicalKeyboardKey.keyP): _alternarSozinho,
+        const SingleActivator(LogicalKeyboardKey.backspace): _voltarAoLugar,
       },
       child: Focus(
         autofocus: true,
@@ -1618,8 +2025,18 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
     );
   }
 
+  // Refazer o tema a cada movimento redesenhava tudo o que depende dele.
+  (Color, Estilo)? _temaDe;
+  ThemeData? _temaFeito;
+
   ThemeData _temaDoLeitor(Color destaque) {
     final estilo = Estilo.de(context);
+    if (_temaDe == (destaque, estilo)) return _temaFeito!;
+    _temaDe = (destaque, estilo);
+    return _temaFeito = _montarTema(estilo, destaque);
+  }
+
+  static ThemeData _montarTema(Estilo estilo, Color destaque) {
     final cores = estilo.leitor.copyWith(
       primary: destaque,
       secondary: destaque,
@@ -1670,6 +2087,13 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
         if (_vertical) return _leituraContinua(abertas, total);
         return Stack(
           children: [
+            // Sempre no mesmo lugar: se entrasse e saísse da pilha, a página
+            // seria remontada e o toque em curso se perderia.
+            Positioned.fill(
+              child: _ensaiando && _folha != null
+                  ? _ensaio(_folha!)
+                  : const SizedBox.shrink(),
+            ),
             Positioned.fill(
               child: MouseRegion(
                 cursor: _formaDoCursor,
@@ -1694,33 +2118,26 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
                     onScaleStart: _inicioDoGesto,
                     onScaleUpdate: _gesto,
                     onScaleEnd: _fimDoGesto,
-                    child: ClipRect(child: _pagina(context)),
+                    onLongPressStart: (d) =>
+                        _abrirLupa(d.localPosition, dedo: true),
+                    onLongPressMoveUpdate: (d) => _moverLupa(d.localPosition),
+                    onLongPressEnd: (_) => _fecharLupa(),
+                    onLongPressCancel: () {
+                      if (_lupa?.dedo ?? false) _fecharLupa();
+                    },
+                    child: ClipRect(
+                      child: ComTom(tom: _tom, child: _comLupa(context)),
+                    ),
                   ),
                 ),
               ),
             ),
             // Sem foco nos controles, para as setas continuarem virando.
             ..._controles(abertas, total, par),
-            Positioned(
-              left: 16,
-              right: 16,
-              // Com as barras abertas, o aviso desce para não cobrir o topo.
-              top: abertas && !_temLaterais
-                  ? (telefone(context) ? 68 : 72)
-                  : 16,
-              child: IgnorePointer(
-                child: Surgir(
-                  aberto: _avisando,
-                  de: const Offset(0, -8),
-                  child: SafeArea(
-                    bottom: false,
-                    child: Center(child: Aviso(_aviso)),
-                  ),
-                ),
-              ),
-            ),
+            ..._recados(context, abertas, total),
             if (_zonas)
               Positioned.fill(
+                key: const Key('zonas'),
                 child: IgnorePointer(
                   child: AnimatedOpacity(
                     opacity: _zonasSaindo ? 0 : 1,
@@ -1738,26 +2155,99 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
     );
   }
 
+  Widget _comLupa(BuildContext context) {
+    final pagina = _pagina(context);
+    final l = _lupa, f = _folha;
+    if (l == null || f == null || _virada != null) return pagina;
+    final medida = _medida(f);
+    final onde = _posicao(medida) & medida;
+    return Stack(
+      children: [
+        Positioned.fill(child: pagina),
+        Lupa(
+          imagem: f.imagem,
+          onde: onde.shift(_desvio(f, onde)),
+          ponto: l.ponto,
+          tela: _tela,
+          dedo: l.dedo,
+        ),
+      ],
+    );
+  }
+
+  /// O que aparece por cima da leitura e some sozinho: o aviso do alto (ou o
+  /// tempo que falta, com as barras abertas), a volta ao lugar de antes e o
+  /// fio de quem lê sem as mãos.
+  List<Widget> _recados(BuildContext context, bool abertas, int total) {
+    final falta = _conforto.falta(total - _seguinte(_atual));
+    final tempo = abertas && !_temLaterais && falta != null;
+    final volta = _volta;
+    final baixo = abertas && !_temLaterais ? 104.0 : 24.0;
+    return [
+      Positioned(
+        left: 16,
+        right: 16,
+        // Com as barras abertas, o aviso desce para não cobrir o topo.
+        top: abertas && !_temLaterais ? (telefone(context) ? 68 : 72) : 16,
+        child: IgnorePointer(
+          child: Surgir(
+            aberto: _avisando || tempo,
+            de: const Offset(0, -8),
+            child: SafeArea(
+              bottom: false,
+              child: Center(
+                child: Aviso(
+                  tempo && !_avisando ? textoDoTempo(falta) : _aviso,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      if (volta != null)
+        Positioned(
+          key: const Key('volta'),
+          left: 16,
+          right: 16,
+          bottom: baixo,
+          child: SafeArea(
+            top: false,
+            child: Center(
+              heightFactor: 1,
+              child: ExcludeFocus(
+                child: Superficie(
+                  child: BotaoDeTexto(
+                    tr('Voltar à página {0}', [volta + 1]),
+                    aoTocar: _voltarAoLugar,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      if (_conforto.sozinho)
+        Positioned(
+          key: const Key('fio'),
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 3,
+          child: FioDoTempo(_sozinho),
+        ),
+    ];
+  }
+
   void _alternarLargura() => _vertical
       ? _rolagem.alternarTelaCheia(_tela.width)
       : _zoomFixo(largura: !_largura);
 
   Widget _leituraContinua(bool abertas, int total) => Stack(
     children: [
-      Positioned.fill(child: _continua()),
-      ..._controles(abertas, total, false),
-      Positioned(
-        left: 16,
-        right: 16,
-        top: abertas && !_temLaterais ? (telefone(context) ? 68 : 72) : 16,
-        child: IgnorePointer(
-          child: Surgir(
-            aberto: _avisando,
-            de: const Offset(0, -8),
-            child: SafeArea(bottom: false, child: Center(child: Aviso(_aviso))),
-          ),
-        ),
+      Positioned.fill(
+        child: ComTom(tom: _tom, child: _continua()),
       ),
+      ..._controles(abertas, total, false),
+      ..._recados(context, abertas, total),
     ],
   );
 
@@ -1825,6 +2315,7 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
                 Lateral(
                   nome: _nomeDe(_paginas!.path),
                   contador: contador,
+                  tempo: _conforto.falta(total - _seguinte(_atual)),
                   temVolta: navegador.canPop(),
                   aoVoltar: navegador.pop,
                   aoAbrir: _escolher,
@@ -1862,6 +2353,7 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
               aoMarcar: _alternarMarcador,
               aoProximoMarcador: _proximoMarcador,
               aoAjustar: _ajustar,
+              aoQuadros: _vertical ? null : _lerPorQuadros,
             ),
           ),
         ),
@@ -1889,6 +2381,7 @@ class _LeitorState extends State<Leitor> with TickerProviderStateMixin {
             aoAjustarLargura: _alternarLargura,
             aoMarcar: _alternarMarcador,
             aoAjustar: _ajustar,
+            aoQuadros: _vertical ? null : _lerPorQuadros,
           ),
         ),
       ),

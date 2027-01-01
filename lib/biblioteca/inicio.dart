@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../acervo/acervo.dart';
 import '../aparencia.dart';
 import '../aparencia/painel.dart';
+import '../arquivos/android.dart' show fixarNaTelaDeInicio;
 import '../arquivos/fonte.dart';
 import '../estilos/controle.dart';
 import '../estilos/estilo.dart';
@@ -25,6 +26,8 @@ import 'enfeites.dart';
 import 'vazio.dart';
 import 'icones.dart';
 import 'icones_novos.dart';
+import 'organizar.dart';
+import 'sua_leitura.dart';
 
 part '../estilos/frames/casca.dart';
 part '../estilos/frames/telas.dart';
@@ -186,6 +189,12 @@ class _InicioState extends State<Inicio> implements Controle {
   @override
   Future<void> ler(String path) => _ler(path);
   @override
+  void organizar([String? colecao]) => unawaited(
+    colecao == null
+        ? abrirOrganizar(context, acervo, _ler)
+        : abrirColecao(context, acervo, _ler, colecao),
+  );
+  @override
   Future<void> abrirArquivo() => _abrirArquivo();
   @override
   Future<void> adicionarPasta([String? biblioteca]) =>
@@ -312,13 +321,13 @@ class _InicioState extends State<Inicio> implements Controle {
     }
   }
 
-  Future<void> _ler(String path) async {
+  Future<void> _ler(String path, {List<Obra>? fila}) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         // A leitura é escura em qualquer tema, com o destaque escolhido.
         builder: (rota) => Theme(
           data: temaDoLeitor(Estilo.de(rota)),
-          child: Leitor(initialPath: path, acervo: acervo),
+          child: Leitor(initialPath: path, acervo: acervo, fila: fila),
         ),
       ),
     );
@@ -412,6 +421,10 @@ class _InicioState extends State<Inicio> implements Controle {
               _abrirArquivo,
           const SingleActivator(LogicalKeyboardKey.keyF, control: true):
               _buscar,
+          const SingleActivator(LogicalKeyboardKey.keyR, control: true):
+              _sortear,
+          const SingleActivator(LogicalKeyboardKey.keyG, control: true):
+              organizar,
           const SingleActivator(LogicalKeyboardKey.keyZ, control: true):
               _ap.desfazer,
           const SingleActivator(LogicalKeyboardKey.escape): () {
@@ -586,6 +599,11 @@ class _InicioState extends State<Inicio> implements Controle {
         () => unawaited(acervo.varrer()),
         matiz: 265,
       ),
+      if (_obras.isNotEmpty) ...[
+        Acao(Glifo.serie, tr('Organizar'), organizar, matiz: 265),
+        Acao(Glifo.sorte, tr('Ler uma ao acaso'), _sortear, matiz: 320),
+        Acao(Glifo.diario, tr('Sua leitura'), _verLeitura, matiz: 48),
+      ],
       for (final b in atual == null ? acervo.bibliotecas : [atual])
         for (final pasta in b.pastas)
           Acao(
@@ -666,6 +684,26 @@ class _InicioState extends State<Inicio> implements Controle {
           () => _ir(Secao.biblioteca, serie: _nomeDaSerie(obra)),
           matiz: 265,
         ),
+      _acaoDeFavorita([obra]),
+      Acao(
+        Glifo.adicionar,
+        tr('Pôr numa coleção'),
+        () => unawaited(porEmColecao(context, acervo, [obra])),
+        matiz: 265,
+      ),
+      Acao(
+        Glifo.editar,
+        tr('Corrigir série e número'),
+        () => unawaited(corrigirEdicao(context, acervo, obra)),
+        matiz: 35,
+      ),
+      if (Platform.isAndroid)
+        Acao(
+          Glifo.telaInicial,
+          tr('Pôr na tela de início'),
+          () => unawaited(_fixar(obra)),
+          matiz: 320,
+        ),
     ];
   }
 
@@ -688,7 +726,86 @@ class _InicioState extends State<Inicio> implements Controle {
       () => _marcar(edicoes, false),
       matiz: 35,
     ),
+    _acaoDeFavorita(edicoes),
+    Acao(
+      Glifo.adicionar,
+      tr('Pôr numa coleção'),
+      () => unawaited(porEmColecao(context, acervo, edicoes)),
+      matiz: 265,
+    ),
+    Acao(
+      Glifo.editar,
+      tr('Renomear ou juntar'),
+      () => unawaited(_renomearSerie(edicoes)),
+      matiz: 35,
+    ),
   ];
+
+  /// A tela da série acompanha o nome novo.
+  Future<void> _renomearSerie(List<Obra> edicoes) async {
+    final aberta = _serie != null;
+    await renomearSerie(context, acervo, edicoes);
+    if (!mounted || !aberta) return;
+    final nova = _series.entries
+        .where((e) => e.value.any((o) => o.path == edicoes.first.path))
+        .firstOrNull;
+    if (nova != null && nova.key != _serie) {
+      _ir(Secao.biblioteca, serie: nova.key);
+    }
+  }
+
+  /// Entra nas favoritas; quando todas já estão, sai.
+  Acao _acaoDeFavorita(List<Obra> obras) {
+    final todas = obras.every(acervo.favorita);
+    final uma = obras.length == 1;
+    return Acao(
+      Glifo.estrela,
+      switch ((todas, uma)) {
+        (false, true) => tr('Pôr nas favoritas'),
+        (true, true) => tr('Tirar das favoritas'),
+        (false, false) => tr('Pôr todas nas favoritas'),
+        (true, false) => tr('Tirar todas das favoritas'),
+      },
+      () => unawaited(acervo.favoritar(obras, !todas)),
+      matiz: 48,
+    );
+  }
+
+  Future<void> _fixar(Obra obra) async {
+    final capa = await acervo.capa(obra);
+    var deu = false;
+    try {
+      deu = await fixarNaTelaDeInicio(
+        obra.path,
+        obra.nome.titulo,
+        capa.arquivo?.path,
+      );
+    } on PlatformException catch (erro) {
+      debugPrint('Atalho recusado: $erro');
+    }
+    if (deu || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(
+          tr('A tela de início deste aparelho não aceita atalhos.'),
+        ),
+      ),
+    );
+  }
+
+  /// Uma não lida qualquer; com tudo lido, qualquer uma.
+  void _sortear() {
+    final novas = [
+      for (final o in _obras)
+        if (!_lida(o)) o,
+    ];
+    final urna = novas.isEmpty ? _obras : novas;
+    if (urna.isEmpty) return;
+    unawaited(_ler(urna[math.Random().nextInt(urna.length)].path));
+  }
+
+  void _verLeitura() => unawaited(abrirSuaLeitura(context, acervo));
 
   // Situação, filtro e ordem.
 
@@ -706,8 +823,11 @@ class _InicioState extends State<Inicio> implements Controle {
     return lidas == obras.length ? Filtro.lidas : Filtro.lendo;
   }
 
-  bool _passa(List<Obra> obras) =>
-      _filtro == Filtro.todas || _situacao(obras) == _filtro;
+  bool _passa(List<Obra> obras) => switch (_filtro) {
+    Filtro.todas => true,
+    Filtro.favoritas => obras.any(acervo.favorita),
+    _ => _situacao(obras) == _filtro,
+  };
 
   int _lidaEm(Obra o) =>
       acervo.progresso(o.path)?.quando.millisecondsSinceEpoch ?? 0;

@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:system_theme/system_theme.dart';
 
+import 'estilos/cores_novas.dart';
 import 'estilos/ios/cores_ios.dart';
 import 'estilos/pixel/cores_pixel.dart';
 import 'estilos/quadrinhos/cores_quadrinhos.dart';
@@ -32,7 +33,10 @@ enum Jeito {
   ios('iOS'),
   pixel('Pixel Style'),
   quadrinhos('Quadrinhos'),
-  nanquim('Nanquim');
+  nanquim('Nanquim'),
+  banca('Banca'),
+  cinema('Cinema'),
+  prancheta('Prancheta');
 
   const Jeito(this._nome);
   final String _nome;
@@ -82,6 +86,7 @@ const visualDeFabrica = <String, Object>{
   'foto': '',
   'inverterMouse': false,
   'sentidoPorArquivo': false,
+  'lapis': true,
 };
 
 /// Cores prontas, além da do sistema e da do Frames.
@@ -325,7 +330,9 @@ class Aparencia extends ChangeNotifier {
     usarIdioma(texto('idioma'));
     letraDosTitulos = switch (jeito) {
       Jeito.quadrinhos => 'Barlow',
-      Jeito.ios || Jeito.pixel => 'Figtree',
+      Jeito.ios || Jeito.pixel || Jeito.banca => 'Figtree',
+      Jeito.cinema => 'Barlow',
+      Jeito.prancheta => 'Comic',
       Jeito.nanquim => 'Barlow',
       Jeito.frames => texto('titulo'),
     };
@@ -403,6 +410,14 @@ class Aparencia extends ChangeNotifier {
               : Cores.nanquimEscuro,
           corEscolhida,
         ),
+        estilo: estilo,
+      ),
+      // Cada um tem a própria paleta; só a cor escolhida à mão a troca.
+      Jeito.banca || Jeito.cinema || Jeito.prancheta => temaNovo(
+        jeito,
+        escuro: escuro,
+        preto: preto,
+        semente: corEscolhida,
         estilo: estilo,
       ),
       Jeito.frames => tema(

@@ -132,6 +132,7 @@ class Capa extends StatelessWidget {
             impressao: impressao,
             pilha: pilha,
             lida: lida,
+            favorita: !pilha && acervo.favorita(obra),
             child: arquivo == null
                 ? prova()
                 : imagem(
@@ -211,6 +212,75 @@ class Capa extends StatelessWidget {
 }
 
 /// Avisa o acervo que a capa desta obra está montada.
+/// A arte da capa preenchendo o espaço, cortada onde sobrar, sem papel nem
+/// sombra: quem usa dá a moldura.
+class CapaCheia extends StatelessWidget {
+  const CapaCheia(
+    this.acervo,
+    this.obra, {
+    super.key,
+    this.alinhar = Alignment.topCenter,
+    this.lapis,
+  });
+
+  final Acervo acervo;
+  final Obra obra;
+  final Alignment alinhar;
+
+  /// Como um esboço a lápis desta cor, ainda sem as cores da arte.
+  final Color? lapis;
+
+  @override
+  Widget build(BuildContext context) {
+    final densidade = MediaQuery.devicePixelRatioOf(context);
+    return _NaTela(
+      key: ValueKey(obra.path),
+      acervo: acervo,
+      obra: obra,
+      child: LayoutBuilder(
+        builder: (context, caixa) {
+          final pixels = caixa.maxWidth * densidade;
+          final grande = pixels > 520;
+          return FutureBuilder(
+            key: ValueKey((obra.path, grande)),
+            future: acervo.capa(obra, grande: grande, descartavel: true),
+            initialData:
+                acervo.capaJa(obra, grande: grande) ?? acervo.capaJa(obra),
+            builder: (context, feito) {
+              final arquivo = feito.data?.arquivo;
+              final prova = Capa(acervo, obra)._semArte(
+                context,
+                falhou:
+                    feito.connectionState == ConnectionState.done &&
+                    arquivo == null,
+              );
+              if (arquivo == null) return prova;
+              return Image.file(
+                arquivo,
+                width: caixa.maxWidth,
+                height: caixa.maxHeight.isFinite ? caixa.maxHeight : null,
+                fit: BoxFit.cover,
+                alignment: alinhar,
+                color: lapis,
+                colorBlendMode: lapis == null ? null : BlendMode.color,
+                opacity: lapis == null
+                    ? null
+                    : const AlwaysStoppedAnimation(.72),
+                cacheWidth: (pixels / 32).ceil() * 32,
+                filterQuality: FilterQuality.medium,
+                gaplessPlayback: true,
+                semanticLabel: tr('Capa de {0}', [obra.nome.titulo]),
+                frameBuilder: (context, child, quadro, sincrono) =>
+                    quadro == null && !sincrono ? prova : child,
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
 class _NaTela extends StatefulWidget {
   const _NaTela({
     super.key,
@@ -254,12 +324,14 @@ class ObjetoImpresso extends StatelessWidget {
     this.impressao = const Impressao(),
     this.pilha = false,
     this.lida = false,
+    this.favorita = false,
   });
 
   final Widget child;
   final Impressao impressao;
   final bool pilha;
   final bool lida;
+  final bool favorita;
 
   @override
   Widget build(BuildContext context) {
@@ -379,9 +451,68 @@ class ObjetoImpresso extends StatelessWidget {
               ),
             ),
           ),
+        if (favorita)
+          const Positioned.fill(
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              child: FractionallySizedBox(
+                widthFactor: .24,
+                child: AspectRatio(aspectRatio: 1, child: _Estrela()),
+              ),
+            ),
+          ),
       ],
     );
   }
+}
+
+/// A estrela das favoritas, com traço escuro para se ler em qualquer arte.
+/// Numa miniatura de lista ela seria um borrão: não aparece.
+class _Estrela extends StatelessWidget {
+  const _Estrela();
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, caixa) => caixa.maxWidth < 16
+        ? const SizedBox.shrink()
+        : Semantics(
+            label: tr('Favorita'),
+            child: const CustomPaint(painter: _TintaDaEstrela()),
+          ),
+  );
+}
+
+class _TintaDaEstrela extends CustomPainter {
+  const _TintaDaEstrela();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.width * .36;
+    final centro = Offset(size.width * .5, size.height * .5);
+    final forma = Path();
+    for (var i = 0; i < 10; i++) {
+      final a = -math.pi / 2 + i * math.pi / 5;
+      final ponto =
+          centro + Offset(math.cos(a), math.sin(a)) * (i.isEven ? r : r * .46);
+      i == 0
+          ? forma.moveTo(ponto.dx, ponto.dy)
+          : forma.lineTo(ponto.dx, ponto.dy);
+    }
+    forma.close();
+    canvas
+      ..drawPath(
+        forma,
+        Paint()
+          ..color = const Color(0xFF17130A)
+          ..style = PaintingStyle.stroke
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = size.width * .18,
+      )
+      ..drawPath(forma, Paint()..color = const Color(0xFFFFD23F));
+  }
+
+  @override
+  bool shouldRepaint(_TintaDaEstrela antes) => false;
 }
 
 /// Sombra curva no pé: a revista não encosta inteira na mesa.

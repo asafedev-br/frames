@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -11,6 +12,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import 'android.dart';
 import 'container.dart';
+import 'indice_zip.dart';
 
 /// De onde as páginas vêm: cada formato entrega os bytes de uma imagem.
 abstract class Fonte {
@@ -39,7 +41,7 @@ abstract class Fonte {
     if (FileSystemEntity.isDirectorySync(path)) return _Pasta.abrir(path);
     final inicio = await _inicio(path);
     if (_comeca(inicio, '%PDF'.codeUnits)) return _Pdf.abrir(path);
-    if (_compactado(inicio)) return _Pasta.extrair(path);
+    if (_compactado(inicio)) return _Compactado.abrir(path);
     return _Zip.abrir(path);
   }
 
@@ -76,77 +78,125 @@ abstract class Fonte {
       _comeca(inicio, 'ustar'.codeUnits, 257);
 }
 
-/// CBZ, ZIP e EPUB de imagens.
+/// CBZ, ZIP e EPUB de imagens. O índice é lido uma vez, na abertura; cada
+/// página sai direto do lugar dela no arquivo.
 class _Zip extends Fonte {
-  _Zip(this.path, this.ordem);
+  _Zip(this.path, this.paginas, this.ordem, this.manga);
 
   final String path;
 
+  /// Nulo quando o ZIP é fora do comum e quem lê é o pacote archive.
+  final List<EntradaZip>? paginas;
+
   /// Posição de cada página na ordem natural do ZIP.
   final List<int> ordem;
+
+  final bool manga;
 
   @override
   int get total => ordem.length;
 
   static Future<_Zip> abrir(String path) async {
     final epub = p.extension(path).toLowerCase() == '.epub';
-    final ordem = await Isolate.run(() {
+    final (paginas, ordem, manga) = await Isolate.run(() {
+      if (!epub) {
+        final direto = _abrirDireto(path);
+        if (direto != null) return direto;
+      }
       final comic = ComicZip.open(path);
       try {
         final natural = List.generate(comic.pageCount, (i) => i);
-        if (!epub) return natural;
-        final nomes = [for (final i in natural) comic.pageName(i)];
-        final doLivro = _ordemDoEpub(path);
-        final achadas = [
-          for (final nome in doLivro)
-            if (nomes.contains(nome)) nomes.indexOf(nome),
-        ];
-        return achadas.isEmpty ? natural : achadas;
+        final manga = _lerDeclaracao(path, epub: epub);
+        if (!epub) return (null, natural, manga);
+        final nomes = {for (final i in natural) comic.pageName(i): i};
+        final achadas = [for (final nome in _ordemDoEpub(path)) ?nomes[nome]];
+        return (null, achadas.isEmpty ? natural : achadas, manga);
       } finally {
         comic.close();
       }
     });
-    return _Zip(path, ordem);
+    return _Zip(path, paginas, ordem, manga);
+  }
+
+  static (List<EntradaZip>, List<int>, bool)? _abrirDireto(String path) {
+    final entradas = lerIndiceZip(path);
+    if (entradas == null) return null;
+    EntradaZip? info;
+    final paginas = <EntradaZip>[];
+    for (final e in entradas) {
+      if (ehLixo(e.nome)) continue;
+      if (_Pasta._imagem.hasMatch(e.nome)) {
+        paginas.add(e);
+      } else if (p.posix.basename(e.nome).toLowerCase() == 'comicinfo.xml' &&
+          // O mais perto da raiz vale.
+          (info == null || e.nome.length < info.nome.length)) {
+        info = e;
+      }
+    }
+    if (paginas.isEmpty) return null;
+    paginas.sort((a, b) => compareNatural(a.nome, b.nome));
+    var manga = false;
+    try {
+      manga = info != null && comicInfoPedeManga(_texto(info.ler(path)));
+    } catch (_) {
+      // Um ComicInfo estragado não impede a leitura.
+    }
+    return (paginas, List.generate(paginas.length, (i) => i), manga);
   }
 
   @override
-  Future<Uint8List> ler(int index) => _extrair(path, ordem[index]);
+  Future<Uint8List> ler(int index) {
+    final entrada = paginas?[ordem[index]];
+    if (entrada == null) return _extrair(path, ordem[index]);
+    return _extrairDireto(path, entrada, index + 1);
+  }
 
   @override
-  Future<bool> declaraManga() => _lerDeclaracao(path);
+  Future<bool> declaraManga() async => manga;
 
   // O ComicInfo manda; sem ele, o EPUB pode declarar no OPF.
-  static Future<bool> _lerDeclaracao(String path) {
-    final epub = p.extension(path).toLowerCase() == '.epub';
-    return Isolate.run(() {
-      final entrada = InputFileStream(path);
-      try {
-        final zip = ZipDecoder().decodeStream(entrada);
-        ArchiveFile? info;
-        for (final f in zip.files) {
-          // O mais perto da raiz vale.
-          if (f.isFile &&
-              !ehLixo(f.name) &&
-              p.posix.basename(f.name).toLowerCase() == 'comicinfo.xml' &&
-              (info == null || f.name.length < info.name.length)) {
-            info = f;
-          }
+  static bool _lerDeclaracao(String path, {required bool epub}) {
+    InputFileStream? entrada;
+    try {
+      entrada = InputFileStream(path);
+      final zip = ZipDecoder().decodeStream(entrada);
+      ArchiveFile? info;
+      for (final f in zip.files) {
+        if (f.isFile &&
+            !ehLixo(f.name) &&
+            p.posix.basename(f.name).toLowerCase() == 'comicinfo.xml' &&
+            (info == null || f.name.length < info.name.length)) {
+          info = f;
         }
-        if (info != null) return comicInfoPedeManga(_texto(info.content));
-        if (!epub) return false;
-        for (final f in zip.files) {
-          if (f.isFile && f.name.toLowerCase().endsWith('.opf')) {
-            if (opfPedeManga(_texto(f.content))) return true;
-          }
-        }
-        return false;
-      } finally {
-        entrada.closeSync();
       }
-    });
+      if (info != null) return comicInfoPedeManga(_texto(info.content));
+      if (!epub) return false;
+      for (final f in zip.files) {
+        if (f.isFile && f.name.toLowerCase().endsWith('.opf')) {
+          if (opfPedeManga(_texto(f.content))) return true;
+        }
+      }
+      return false;
+    } catch (_) {
+      return false;
+    } finally {
+      entrada?.closeSync();
+    }
   }
 
-  // Estático para o isolate não capturar o objeto.
+  // Estáticos para o isolate não capturar o objeto.
+  static Future<Uint8List> _extrairDireto(
+    String path,
+    EntradaZip entrada,
+    int numero,
+  ) => Isolate.run(() {
+    try {
+      return entrada.ler(path);
+    } catch (e) {
+      throw ContainerException(path, 'página $numero danificada ($e)');
+    }
+  });
+
   static Future<Uint8List> _extrair(String path, int posicao) {
     return Isolate.run(() {
       final comic = ComicZip.open(path);
@@ -219,12 +269,11 @@ class _Zip extends Fonte {
   }
 }
 
-/// Pasta de imagens. CBR, CB7 e CBT são extraídos para uma pasta temporária.
+/// Pasta de imagens.
 class _Pasta extends Fonte {
-  _Pasta(this.arquivos, [this.temporaria]);
+  _Pasta(this.arquivos);
 
   final List<String> arquivos;
-  final Directory? temporaria;
 
   static const _prefixo = 'nexusreader_';
   static final _imagem = RegExp(
@@ -248,16 +297,7 @@ class _Pasta extends Fonte {
     return comicInfoPedeManga(_texto(await File(caminho).readAsBytes()));
   }
 
-  @override
-  Future<void> fechar() async {
-    try {
-      await temporaria?.delete(recursive: true);
-    } on FileSystemException {
-      // Fica para a limpeza da próxima vez.
-    }
-  }
-
-  static Future<_Pasta> abrir(String path, [Directory? temporaria]) async {
+  static Future<_Pasta> abrir(String path) async {
     final achados = <String>[];
     String? info;
     await for (final item in Directory(
@@ -279,7 +319,7 @@ class _Pasta extends Fonte {
     if (achados.isEmpty) {
       throw ContainerException(path, 'nenhuma imagem dentro');
     }
-    return _Pasta(achados, temporaria).._comicInfo = info;
+    return _Pasta(achados).._comicInfo = info;
   }
 
   /// Usa o bsdtar (libarchive): no Windows ele já vem, com o nome tar.exe; no
@@ -381,60 +421,6 @@ class _Pasta extends Fonte {
   // Varrer a pasta temporária do sistema uma vez por execução basta.
   static Future<void>? _limpeza;
 
-  static Future<_Pasta> extrair(String path) async {
-    final programa = _programa;
-    await (_limpeza ??= _limparSobras());
-    final destino = await Directory.systemTemp.createTemp(_prefixo);
-    try {
-      Future<int> extrairDe(String origem) async {
-        if (Platform.isAndroid) {
-          return await extrairCompactado(origem, destino.path) ? 0 : 1;
-        }
-        final r = await Process.run(
-          programa,
-          ['-xf', origem, '-C', destino.path],
-          environment: _ambiente,
-          stdoutEncoding: null,
-          stderrEncoding: null,
-        );
-        return r.exitCode;
-      }
-
-      var saida = await extrairDe(path);
-      // O tar do Windows não abre caminho com letra fora da página de código
-      // do sistema (★, japonês). Uma cópia de nome simples resolve.
-      if (saida != 0 &&
-          !Platform.isAndroid &&
-          path.codeUnits.any((c) => c > 127) &&
-          await destino.list().isEmpty) {
-        final copia = await File(path).copy(p.join(destino.path, 'origem.bin'));
-        saida = await extrairDe(copia.path);
-        await copia.delete();
-      }
-      // Arquivo com um pedaço estragado ainda pode ter páginas boas.
-      final pasta = await abrir(destino.path, destino);
-      if (saida != 0 && pasta.total == 0) {
-        throw ContainerException(path, 'arquivo inválido ou com senha');
-      }
-      return pasta;
-    } on ContainerException {
-      await destino.delete(recursive: true);
-      throw ContainerException(path, 'arquivo inválido, vazio ou com senha');
-    } on PlatformException {
-      await destino.delete(recursive: true);
-      throw ContainerException(path, 'arquivo inválido, vazio ou com senha');
-    } on ProcessException {
-      await destino.delete(recursive: true);
-      throw ContainerException(
-        path,
-        Platform.isLinux
-            ? 'para abrir RAR, 7Z e TAR instale o pacote libarchive-tools '
-                  '(programa bsdtar)'
-            : 'este aparelho ainda não abre RAR e 7Z',
-      );
-    }
-  }
-
   /// Apaga extrações de mais de um dia, deixadas quando o app foi fechado.
   static Future<void> _limparSobras() async {
     final limite = DateTime.now().subtract(const Duration(days: 1));
@@ -448,6 +434,291 @@ class _Pasta extends Fonte {
       }
     } on FileSystemException {
       // Limpeza é só cortesia.
+    }
+  }
+}
+
+/// RAR, 7Z ou TAR: a extração corre atrás e cada página é entregue assim que
+/// sai, sem esperar o arquivo todo.
+class _Compactado extends Fonte {
+  _Compactado._(this.path, this._destino);
+
+  final String path;
+  final Directory _destino;
+
+  /// Nomes de todos os arquivos, na ordem em que saem. Vazio até [_acabou]
+  /// quando os nomes não dão para prever.
+  List<String> _saida = const [];
+
+  /// Páginas na ordem de leitura.
+  List<String> _paginas = const [];
+  String? _info;
+
+  Process? _processo;
+  late final Future<void> _extracao;
+  bool _acabou = false;
+  bool _fechado = false;
+  bool _adiantou = false;
+
+  @override
+  int get total => _paginas.length;
+
+  static Future<_Compactado> abrir(String path) async {
+    unawaited(_Pasta._limpeza ??= _Pasta._limparSobras());
+    final destino = await Directory.systemTemp.createTemp(_Pasta._prefixo);
+    final fonte = _Compactado._(path, destino);
+    Object? falha;
+    fonte._extracao = fonte
+        ._extrair()
+        .catchError((Object e) {
+          falha = e;
+        })
+        .whenComplete(() => fonte._acabou = true);
+    try {
+      // A lista e a extração correm juntas: num arquivo sólido, listar custa
+      // quase o mesmo que extrair.
+      final nomes = await Future.any([
+        fonte._listar(),
+        fonte._extracao.then((_) => const <String>[]),
+      ]);
+      if (!fonte._usar(nomes) || !await fonte._espera(fonte._paginas.first)) {
+        await fonte._extracao;
+        if (falha != null) throw falha!;
+        final pasta = await _Pasta.abrir(destino.path);
+        fonte
+          .._paginas = pasta.arquivos
+          .._info = pasta._comicInfo;
+      }
+      return fonte;
+    } on ProcessException {
+      await fonte.fechar();
+      throw ContainerException(
+        path,
+        Platform.isLinux
+            ? 'para abrir RAR, 7Z e TAR instale o pacote libarchive-tools '
+                  '(programa bsdtar)'
+            : 'este aparelho ainda não abre RAR e 7Z',
+      );
+    } catch (_) {
+      await fonte.fechar();
+      throw ContainerException(path, 'arquivo inválido, vazio ou com senha');
+    }
+  }
+
+  Future<int> _extrairDe(String origem) async {
+    if (Platform.isAndroid) {
+      return await extrairCompactado(origem, _destino.path) ? 0 : 1;
+    }
+    final processo = _processo = await Process.start(_Pasta._programa, [
+      '-xf',
+      origem,
+      '-C',
+      _destino.path,
+    ], environment: _Pasta._ambiente);
+    unawaited(processo.stdout.drain<void>());
+    unawaited(processo.stderr.drain<void>());
+    return processo.exitCode;
+  }
+
+  Future<void> _extrair() async {
+    final saida = await _extrairDe(path);
+    // O tar do Windows não abre caminho com letra fora da página de código
+    // do sistema (★, japonês). Uma cópia de nome simples resolve.
+    if (saida != 0 &&
+        !_fechado &&
+        !Platform.isAndroid &&
+        path.codeUnits.any((c) => c > 127) &&
+        await _destino.list().isEmpty) {
+      final copia = await File(path).copy(p.join(_destino.path, 'origem.bin'));
+      await _extrairDe(copia.path);
+      await copia.delete();
+    }
+  }
+
+  /// Sem resposta ou com erro, a extração inteira decide.
+  Future<List<String>> _listar() async {
+    try {
+      if (Platform.isAndroid) return await listarCompactado(path);
+      final lista = await Process.run(
+        _Pasta._programa,
+        ['-tf', path],
+        environment: _Pasta._ambiente,
+        stdoutEncoding: latin1,
+        stderrEncoding: null,
+      );
+      if (lista.exitCode != 0) return const [];
+      return const LineSplitter().convert(lista.stdout as String);
+    } on ProcessException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  // Nome que o sistema poderia gravar diferente não serve para esperar.
+  static final _previsivel = RegExp(
+    r"^[A-Za-z0-9 ._()\[\]#&'+,!@=%~;{}$^/-]+$",
+  );
+
+  bool _usar(List<String> nomes) {
+    final vistos = <String>{};
+    final saida = <String>[];
+    final paginas = <(String, String)>[];
+    String? info;
+    for (final nome in nomes) {
+      if (nome.endsWith('/')) continue;
+      final imagem = _Pasta._imagem.hasMatch(nome);
+      final ficha = p.posix.basename(nome).toLowerCase() == 'comicinfo.xml';
+      // No Android só saem as imagens e o ComicInfo.
+      if (Platform.isAndroid && !imagem && !ficha) continue;
+      if (!_previsivel.hasMatch(nome) ||
+          nome.startsWith('/') ||
+          nome
+              .split('/')
+              .any((t) => t.isEmpty || t.endsWith('.') || t.endsWith(' ')) ||
+          !vistos.add(nome.toLowerCase())) {
+        return false;
+      }
+      final caminho = p.joinAll([_destino.path, ...nome.split('/')]);
+      saida.add(caminho);
+      if (nome.contains('__MACOSX') ||
+          p.posix.basename(nome).startsWith('._')) {
+        continue;
+      }
+      if (imagem) paginas.add((nome, caminho));
+      if (ficha && (info == null || caminho.length < info.length)) {
+        info = caminho;
+      }
+      _nomes[caminho] = (nomes.indexOf(nome), nome);
+    }
+    if (paginas.isEmpty) return false;
+    paginas.sort((a, b) => compareNatural(a.$2, b.$2));
+    _saida = saida;
+    _paginas = [for (final (_, caminho) in paginas) caminho];
+    _info = info;
+    return true;
+  }
+
+  /// Posição na lista e nome dentro do arquivo.
+  final _nomes = <String, (int, String)>{};
+
+  /// No Android o nome só aparece com o arquivo completo. Nos outros, o tar
+  /// grava um de cada vez: o seguinte existir prova que este terminou.
+  Future<bool> _pronto(String caminho) async {
+    if (_acabou) return File(caminho).exists();
+    if (!await File(caminho).exists()) return false;
+    if (Platform.isAndroid) return true;
+    final i = _saida.indexOf(caminho);
+    return i + 1 < _saida.length && await File(_saida[i + 1]).exists();
+  }
+
+  /// Falso quando a extração terminou sem trazer este arquivo.
+  Future<bool> _espera(String caminho) async {
+    while (!_fechado) {
+      if (await _pronto(caminho)) return true;
+      if (_acabou) return false;
+      await Future.any([
+        Future<void>.delayed(const Duration(milliseconds: 15)),
+        _extracao,
+      ]);
+    }
+    return false;
+  }
+
+  /// Um arquivo só, fora da fila: quem volta a ler na página 80 não espera as
+  /// 79 anteriores.
+  Future<Uint8List?> _adiantar(String caminho) async {
+    final entrada = _nomes[caminho];
+    if (entrada == null) return null;
+    Directory? avulso;
+    try {
+      avulso = await Directory.systemTemp.createTemp(_Pasta._prefixo);
+      final (indice, nome) = entrada;
+      if (Platform.isAndroid) {
+        await extrairCompactado(path, avulso.path, [indice]);
+      } else {
+        await Process.run(
+          _Pasta._programa,
+          [
+            '-xqf',
+            path,
+            '-C',
+            avulso.path,
+            nome.replaceAllMapped(RegExp(r'[\[\]*?\\]'), (m) => '\\${m[0]}'),
+          ],
+          environment: _Pasta._ambiente,
+          stdoutEncoding: null,
+          stderrEncoding: null,
+        );
+      }
+      final arquivo = File(p.joinAll([avulso.path, ...nome.split('/')]));
+      return await arquivo.exists() ? await arquivo.readAsBytes() : null;
+    } catch (_) {
+      return null;
+    } finally {
+      try {
+        await avulso?.delete(recursive: true);
+      } on FileSystemException {
+        // Fica para a limpeza.
+      }
+    }
+  }
+
+  Future<Uint8List?> _trazer(String caminho) async {
+    Future<Uint8List?> daFila() async =>
+        await _espera(caminho) ? await File(caminho).readAsBytes() : null;
+    if (_acabou || await _pronto(caminho)) return daFila();
+    // Só a primeira que faltar fura a fila: as vizinhas vêm pela extração.
+    if (_adiantou) return daFila();
+    _adiantou = true;
+    final primeiro = Completer<Uint8List?>();
+    var faltam = 2;
+    void chegou(Uint8List? bytes) {
+      faltam--;
+      if (!primeiro.isCompleted && (bytes != null || faltam == 0)) {
+        primeiro.complete(bytes);
+      }
+    }
+
+    unawaited(daFila().then(chegou, onError: (_) => chegou(null)));
+    unawaited(_adiantar(caminho).then(chegou));
+    return primeiro.future;
+  }
+
+  @override
+  Future<Uint8List> ler(int index) async {
+    final bytes = await _trazer(_paginas[index]);
+    if (bytes == null) {
+      throw ContainerException(path, 'página ${index + 1} danificada');
+    }
+    return bytes;
+  }
+
+  @override
+  Future<bool> declaraManga() async {
+    final caminho = _info;
+    if (caminho == null) return false;
+    final bytes = await _pronto(caminho)
+        ? await File(caminho).readAsBytes()
+        : await _adiantar(caminho) ??
+              (await _espera(caminho)
+                  ? await File(caminho).readAsBytes()
+                  : null);
+    return bytes != null && comicInfoPedeManga(_texto(bytes));
+  }
+
+  @override
+  Future<void> fechar() async {
+    _fechado = true;
+    _processo?.kill();
+    if (Platform.isAndroid && !_acabou) {
+      unawaited(pararExtracao(_destino.path));
+    }
+    await _extracao;
+    try {
+      await _destino.delete(recursive: true);
+    } on FileSystemException {
+      // Fica para a limpeza da próxima vez.
     }
   }
 }

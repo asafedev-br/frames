@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../acervo/acervo.dart';
+import '../biblioteca/organizar.dart' show FaixaDeColecoes;
 import '../biblioteca/enfeites.dart' show NaPrateleira;
 import '../tema.dart';
 import 'controle.dart';
@@ -113,6 +114,11 @@ class Avisos extends StatelessWidget {
               ],
             ),
           ),
+        if (c.secao == Secao.biblioteca &&
+            c.serie == null &&
+            c.busca.text.isEmpty &&
+            acervo.colecoes.isNotEmpty)
+          FaixaDeColecoes(acervo, margem: margem, abrir: c.organizar),
       ],
     );
   }
@@ -185,6 +191,45 @@ class GradeDeCapas extends StatelessWidget {
   );
 }
 
+/// A roda do mouse numa fileira deitada: anda a fileira e, na ponta, volta a
+/// rolar a tela.
+class RodaDaFileira {
+  /// Para onde a roda está levando; soma os dentes dados em sequência.
+  double? _alvo;
+
+  void girar(
+    BuildContext context,
+    ScrollController rolagem,
+    PointerSignalEvent e,
+  ) {
+    if (e is! PointerScrollEvent || !rolagem.hasClients) return;
+    final d = e.scrollDelta.dy != 0 ? e.scrollDelta.dy : e.scrollDelta.dx;
+    final p = rolagem.position;
+    final alvo = ((_alvo ?? p.pixels) + d).clamp(
+      p.minScrollExtent,
+      p.maxScrollExtent,
+    );
+    if (alvo == p.pixels) return;
+    GestureBinding.instance.pointerSignalResolver.register(e, (_) {
+      _alvo = alvo;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        rolagem.jumpTo(alvo);
+        _alvo = null;
+        return;
+      }
+      rolagem
+          .animateTo(
+            alvo,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+          )
+          .whenComplete(() {
+            if (_alvo == alvo) _alvo = null;
+          });
+    });
+  }
+}
+
 /// Fileira horizontal de capas. O mouse arrasta e a roda gira.
 class Fileira extends StatefulWidget {
   const Fileira({
@@ -211,42 +256,12 @@ class Fileira extends StatefulWidget {
 class _FileiraState extends State<Fileira> {
   final _rolagem = ScrollController();
 
-  /// Para onde a roda está levando; soma os dentes dados em sequência.
-  double? _alvo;
+  final _roda = RodaDaFileira();
 
   @override
   void dispose() {
     _rolagem.dispose();
     super.dispose();
-  }
-
-  /// A roda anda a fileira; na ponta, volta a rolar a tela.
-  void _roda(PointerSignalEvent e) {
-    if (e is! PointerScrollEvent || !_rolagem.hasClients) return;
-    final d = e.scrollDelta.dy != 0 ? e.scrollDelta.dy : e.scrollDelta.dx;
-    final p = _rolagem.position;
-    final alvo = ((_alvo ?? p.pixels) + d).clamp(
-      p.minScrollExtent,
-      p.maxScrollExtent,
-    );
-    if (alvo == p.pixels) return;
-    GestureBinding.instance.pointerSignalResolver.register(e, (_) {
-      _alvo = alvo;
-      if (MediaQuery.disableAnimationsOf(context)) {
-        _rolagem.jumpTo(alvo);
-        _alvo = null;
-        return;
-      }
-      _rolagem
-          .animateTo(
-            alvo,
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-          )
-          .whenComplete(() {
-            if (_alvo == alvo) _alvo = null;
-          });
-    });
   }
 
   @override
@@ -268,7 +283,7 @@ class _FileiraState extends State<Fileira> {
         separatorBuilder: (_, _) => SizedBox(width: widget.vao),
         // A roda é ouvida em cada capa: assim ganha da rolagem da tela.
         itemBuilder: (context, i) => Listener(
-          onPointerSignal: _roda,
+          onPointerSignal: (e) => _roda.girar(context, _rolagem, e),
           child: RepaintBoundary(
             child: SizedBox(
               width: widget.largura,

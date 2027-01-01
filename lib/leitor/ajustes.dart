@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../acervo/biblioteca.dart';
 import '../tema.dart';
+import 'conforto.dart';
 import 'moldura.dart';
+import 'tom.dart';
 import 'virada.dart';
 import '../estilos/textos.dart';
 
@@ -58,6 +60,8 @@ Future<void> mostrarAjustes(
   required void Function(bool) corDaCapa,
   required ThemeData Function() temaAtual,
   required void Function(Direcao?) direcao,
+  required TomDaLeitura tom,
+  required Conforto conforto,
 }) {
   final tema = Theme.of(context);
   final parado = MediaQuery.disableAnimationsOf(context);
@@ -72,6 +76,8 @@ Future<void> mostrarAjustes(
     verDeNovo: verDeNovo,
     corDaCapa: corDaCapa,
     direcao: direcao,
+    tom: tom,
+    conforto: conforto,
   );
   // O destaque pode mudar com o painel aberto.
   Widget vestido(Widget child) => _Vestido(temaAtual: temaAtual, child: child);
@@ -171,8 +177,12 @@ class _Painel extends StatefulWidget {
     required this.verDeNovo,
     required this.corDaCapa,
     required this.direcao,
+    required this.tom,
+    required this.conforto,
   });
 
+  final Conforto conforto;
+  final TomDaLeitura tom;
   final void Function(Direcao?) direcao;
   final void Function(bool) corDaCapa;
   final bool folha;
@@ -331,6 +341,8 @@ class _PainelState extends State<_Painel> {
                     escolher: (o) => _mudar(() => widget.tamanho(o)),
                   ),
                 ),
+                grupo(tr('Conforto'), GrupoDoConforto(widget.conforto)),
+                grupo(tr('Cor da página'), GrupoDoTom(widget.tom)),
                 grupo(
                   tr('Virada de página'),
                   _viradas(a),

@@ -13,7 +13,9 @@ O leitor não faz parte do tema.
 | `comum.dart` | Grade, fileira (com roda do mouse), pilha de telas, avisos, menu. |
 | `perfil.dart` | Avatar e a janelinha de perfil. Use em todo tema. |
 | `textos.dart` | Textos novos, juntos para a tradução. |
-| `frames/`, `ios/`, `pixel/`, `quadrinhos/` | Um tema por pasta. |
+| `kit.dart` | Peças sem cara de Banca, Cinema e Prancheta: `Tocavel`, `Fita`, `partesDosAjustes`, `mostrarAcoes`. Comece por ele num tema novo. |
+| `cores_novas.dart` | As cores desses três, em claro, escuro e preto. |
+| `frames/`, `ios/`, `pixel/`, `quadrinhos/`, `banca/`, `cinema/`, `prancheta/` | Um tema por pasta. |
 
 ## O tema Quadrinhos
 
@@ -31,6 +33,17 @@ desenho muito diferente.
 | `capa.dart`, `pecas.dart` | Capas e peças desenhadas. |
 | `movimento.dart`, `tinta.dart` | Transições e efeitos de tinta. |
 
+## Banca, Cinema e Prancheta
+
+Cada um em três arquivos: `<tema>.dart` (casca), `pecas.dart` (botões, folha,
+capas e a classe `Pecas` que desenha Configurações) e `telas.dart`.
+
+| Tema | Navegação | Biblioteca | Série |
+|---|---|---|---|
+| Banca | Placas penduradas no toldo | Estantes com etiqueta | Capa, andamento e as edições na estante |
+| Cinema | Palavras no alto | Uma película por série | Folha de contato |
+| Prancheta | Régua com cursor | Folha de provas | Quadro em três colunas |
+
 ## Regras da casca
 
 - Leia tudo do `Controle`; não guarde cópia de dados. A tela é redesenhada
@@ -39,6 +52,7 @@ desenho muito diferente.
   biblioteca se o seu não os tiver.
 - Sem biblioteca (`c.acervo.bibliotecas` vazia) mostre `vazio`, mas deixe
   Configurações alcançável. Com biblioteca e sem obras, avise (ver `semNada`).
+- Ponha `Avisos` na biblioteca: ele traz a pasta sumida e a faixa das coleções.
 - A série aberta é `c.serie`. Com `Pilha` ela entra por cima da aba, com o
   gesto de voltar. Voltar do sistema e Esc já são tratados fora.
 - Mostre o perfil (`PerfilFlutuante`), a troca de biblioteca, a busca

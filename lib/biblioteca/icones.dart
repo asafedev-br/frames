@@ -23,6 +23,7 @@ enum Desenho {
   fechar,
   sistema,
   estante,
+  quadros,
 }
 
 class Icone extends StatelessWidget {
@@ -443,6 +444,10 @@ const _desenhos = <Desenho, (String, String)>{
         '160 216 Z',
   ),
   // books
+  Desenho.quadros: (
+    'M 32 40 L 144 40 L 144 120 L 32 120 Z M 48 56 L 48 104 L 128 104 L 128 56 Z M 160 40 L 224 40 L 224 120 L 160 120 Z M 176 56 L 176 104 L 208 104 L 208 56 Z M 32 136 L 96 136 L 96 216 L 32 216 Z M 48 152 L 48 200 L 80 200 L 80 152 Z M 112 136 L 224 136 L 224 216 L 112 216 Z M 128 152 L 128 200 L 208 200 L 208 152 Z',
+    'M 32 40 L 144 40 L 144 120 L 32 120 Z M 160 40 L 224 40 L 224 120 L 160 120 Z M 32 136 L 96 136 L 96 216 L 32 216 Z M 112 136 L 224 136 L 224 216 L 112 216 Z',
+  ),
   Desenho.estante: (
     'M 235.6 193.7 L 202.4 35.9 C 201.3 30.7 198.2 26.2 193.7 23.3 C 189.3 '
         '20.3 183.8 19.3 178.6 20.4 L 131.8 30.5 C 127.5 31.4 123.6 33.8 120.8 '

@@ -1,3 +1,5 @@
+import 'conforto.dart' show textoDoTempo;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../acervo/acervo.dart';
@@ -514,7 +516,11 @@ class Topo extends StatelessWidget {
     required this.aoMarcar,
     required this.aoAjustar,
     this.semDupla = false,
+    this.aoQuadros,
   });
+
+  /// Ler quadro a quadro; nulo onde não há quadros (webtoon).
+  final VoidCallback? aoQuadros;
 
   final bool semDupla;
   final Nome nome;
@@ -644,6 +650,14 @@ class Topo extends StatelessWidget {
                       aoTocar: aoAjustarLargura,
                     ),
                   ],
+                  if (aoQuadros != null) ...[
+                    const SizedBox(width: 8),
+                    Redondo(
+                      Desenho.quadros,
+                      dica: tr('Ler quadro a quadro'),
+                      aoTocar: aoQuadros!,
+                    ),
+                  ],
                   const SizedBox(width: 8),
                   // O botão cresce de leve ao marcar e desmarcar.
                   TweenAnimationBuilder<double>(
@@ -690,8 +704,11 @@ class Lateral extends StatelessWidget {
     required this.aoVoltar,
     required this.aoAbrir,
     required this.aoIrPara,
+    this.tempo,
   });
 
+  /// Quanto falta para acabar, pelo ritmo de quem lê.
+  final Duration? tempo;
   final Nome nome;
   final String contador;
   final bool temVolta;
@@ -769,6 +786,15 @@ class Lateral extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (tempo != null)
+                      Text(
+                        textoDoTempo(tempo!),
+                        textAlign: TextAlign.center,
+                        style: letra(
+                          estreita ? 11.5 : 13,
+                          500,
+                        ).copyWith(color: cores.onSurfaceVariant),
+                      ),
                     const SizedBox(height: 8),
                     botao(Desenho.grade, tr('Todas as páginas'), aoIrPara),
                   ],
@@ -797,7 +823,11 @@ class AcoesNoCanto extends StatelessWidget {
     required this.aoProximoMarcador,
     required this.aoAjustar,
     this.semDupla = false,
+    this.aoQuadros,
   });
+
+  /// Ler quadro a quadro; nulo onde não há quadros (webtoon).
+  final VoidCallback? aoQuadros;
 
   final bool semDupla;
   final bool dupla, largura, marcada, temMarcas, rtl;
@@ -848,6 +878,8 @@ class AcoesNoCanto extends StatelessWidget {
                 tr('Próximo marcador'),
                 aoProximoMarcador,
               ),
+            if (aoQuadros != null)
+              botao(Desenho.quadros, tr('Ler quadro a quadro'), aoQuadros!),
             botao(Desenho.ajustes, tr('Ajustes de leitura'), aoAjustar),
           ],
         ),

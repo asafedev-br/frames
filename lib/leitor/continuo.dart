@@ -21,8 +21,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../acervo/biblioteca.dart';
 import '../tema.dart';
 import 'estados.dart';
+import 'conforto.dart';
 import 'moldura.dart';
 import 'paginas.dart';
+import 'tom.dart';
 import '../estilos/textos.dart';
 
 /// O que o leitor pede à rolagem, e as escolhas que valem para todo webtoon.
@@ -927,6 +929,8 @@ Future<void> mostrarAjustesContinuos(
   required ControleContinuo controle,
   required Direcao? direcao,
   required void Function(Direcao?) escolherDirecao,
+  required TomDaLeitura tom,
+  required Conforto conforto,
 }) {
   Widget painel(BuildContext context) => ListenableBuilder(
     listenable: controle,
@@ -958,6 +962,10 @@ Future<void> mostrarAjustesContinuos(
               divisions: 72,
               onChanged: controle.mudarZoom,
             ),
+            titulo(tr('Conforto')),
+            GrupoDoConforto(conforto, margens: false),
+            titulo(tr('Cor da página')),
+            GrupoDoTom(tom),
             titulo(tr('Abrir o próximo capítulo ao terminar')),
             Segmentado<bool>(
               opcoes: const [false, true],

@@ -5,10 +5,13 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import '../aparencia.dart';
+import 'banca/banca.dart';
+import 'cinema/cinema.dart';
 import 'controle.dart';
 import 'frames/estilo_frames.dart';
 import 'ios/ios.dart';
 import 'pixel/pixel.dart';
+import 'prancheta/prancheta.dart';
 import 'quadrinhos/quadrinhos.dart';
 
 abstract class EstiloDoApp {
@@ -38,4 +41,7 @@ EstiloDoApp estiloDe(Jeito jeito) => switch (jeito) {
   Jeito.ios => const EstiloIos(),
   Jeito.pixel => const EstiloPixel(),
   Jeito.quadrinhos => const EstiloQuadrinhos(),
+  Jeito.banca => const EstiloBanca(),
+  Jeito.cinema => const EstiloCinema(),
+  Jeito.prancheta => const EstiloPrancheta(),
 };
